@@ -1,0 +1,25 @@
+// Usage: node scripts/entry.mjs <outDir>   Captures the entry screen in its main states.
+import { chromium } from "@playwright/test";
+const out = process.argv[2];
+const browser = await chromium.launch({ channel: "chromium", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+page.on("console", (m) => /error|warn/i.test(m.type()) && console.log(m.text().slice(0, 700)));
+page.on("pageerror", (e) => console.log("PAGEERROR", e.message));
+await page.goto("http://localhost:5173/");
+await page.waitForTimeout(3500);
+await page.screenshot({ path: `${out}/entry.png` });
+await page.getByRole("tab", { name: "Hair" }).click();
+await page.getByRole("combobox").fill("Springfield");
+await page.locator(".matches button").first().waitFor();
+await page.keyboard.press("Enter");
+await page.waitForTimeout(1200);
+await page.screenshot({ path: `${out}/entry-search.png` });
+await page.getByRole("tab", { name: "Clothes" }).click();
+await page.getByRole("tab", { name: "Join" }).click();
+await page.keyboard.type("k7m4");
+await page.waitForTimeout(1500);
+await page.screenshot({ path: `${out}/entry-join.png` });
+await page.setViewportSize({ width: 390, height: 844 });
+await page.waitForTimeout(800);
+await page.screenshot({ path: `${out}/entry-mobile.png`, fullPage: true });
+await browser.close();

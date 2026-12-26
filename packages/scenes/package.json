@@ -1,0 +1,24 @@
+{
+  "name": "@somewhere/scenes",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "lint": "tsc -p tsconfig.json --pretty false"
+  },
+  "dependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
+    "@somewhere/shared": "workspace:*",
+    "earcut": "^3.0.1",
+    "pbf": "^5.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

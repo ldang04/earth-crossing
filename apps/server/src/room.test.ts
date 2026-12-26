@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import { CollisionWorld, GROUND_SEGS, JOG_SPEED, PRESETS, createOrigin, quantizeInput, stepMovement, type CollisionPayload, type MoveState, type ServerMessage } from "@somewhere/shared";
+import { Room, SEAT_MS } from "./room.ts";
+
+const flat = (cx: number, cz: number): CollisionPayload => ({ cx, cz, heights: new Float32Array((GROUND_SEGS + 1) ** 2), waterHeights: null, buildings: [], waters: [], circles: new Float32Array(), doors: new Float32Array(), bridges: new Float32Array(), roads: [] });
+
+function setup() {
+  let now = 1000;
+  const room = new Room("ABCDE", createOrigin(10, 10, "Test"), { template: "t", footprints: null, enrich: null }, async (x, z) => flat(x, z), () => now);
+  const inbox = new Map<string, ServerMessage[]>();
+  const join = (name: string) => {
+    const box: ServerMessage[] = [];
+    const send = (m: ServerMessage) => void box.push(structuredClone(m));
+    const id = room.join(name, PRESETS[0], send);
+    inbox.set(id, box);
+    return { id, box, send, last: <T extends ServerMessage["t"]>(t: T) => box.filter((m) => m.t === t).at(-1) as Extract<ServerMessage, { t: T }> | undefined };
+  };
+  const run = async (ms: number) => {
+    for (let i = 0; i < ms; i += 33) {
+      now += 33;
+      room.tick();
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+  };
+  return { room, join, run };
+}
+
+async function pair() {
+  const s = setup();
+  const a = s.join("Ann");
+  await s.run(100);
+  s.room.handle(a.id, { t: "ready", x: 5, z: 5, yaw: 0 });
+  await s.run(100);
+  const b = s.join("Bo");
+  s.room.handle(b.id, { t: "ready", x: 0, z: 0, yaw: 0 });
+  await s.run(100);
+  return { ...s, a, b };
+}
+
+describe("room", () => {
+  it("puts a guest about two metres from the host", async () => {
+    const { b, a } = await pair();
+    const at = b.last("warp")!.s;
+    expect(Math.hypot(at.x - 5, at.z - 5)).toBeGreaterThan(1.4);
+    expect(Math.hypot(at.x - 5, at.z - 5)).toBeLessThan(2.9);
+    expect(a.last("joined")!.player.name).toBe("Bo");
+  });
+
+  it("replays walking to exactly what the client predicted, and ignores speed cheats", async () => {
+    const { room, run, a } = await pair();
+    const world = new CollisionWorld();
+    for (const x of [-1, 0]) for (const z of [-1, 0]) world.add(flat(x, z));
+    const mine: MoveState = { x: 5, z: 5, vx: 0, vz: 0, yaw: 0 };
+    const input = quantizeInput(0.6, 0.8, true);
+    for (let seq = 1; seq <= 40; seq++) {
+      for (let i = 0; i < 3; i++) stepMovement(mine, input, world);
+      room.handle(a.id, { t: "move", e: 0, seq, runs: [[Math.round(input.mx * 127), Math.round(input.mz * 127), 1, 3]] });
+      await run(50);
+    }
+    await run(200);
+    expect(a.last("ack")!.s).toEqual(mine);
+    const before = a.last("ack")!.s;
+    for (let seq = 41; seq < 141; seq++) room.handle(a.id, { t: "move", e: 0, seq, runs: [[127, 0, 1, 90]] });
+    await run(1000);
+    expect(a.last("ack")!.s.x - before.x).toBeLessThan(JOG_SPEED * 2.9);
+  });
+
+  it("commits the first of two placements and refuses the second", async () => {
+    const { room, a, b } = await pair();
+    room.handle(a.id, { t: "place", ref: 1, kind: "gift", x: 5, z: 3.4, yaw: 0 });
+    room.handle(b.id, { t: "place", ref: 2, kind: "gift", x: 5, z: 3.4, yaw: 0 });
+    expect(room.props.size).toBe(1);
+    expect(b.last("refused")).toMatchObject({ ref: 2, reason: "occupied" });
+  });
+
+  it("only lets the host move other people's things, or anything when decorating is closed", async () => {
+    const { room, a, b } = await pair();
+    room.handle(a.id, { t: "place", ref: 1, kind: "gift", x: 5, z: 3.4, yaw: 0 });
+    const gift = [...room.props.keys()][0];
+    room.handle(b.id, { t: "remove", ref: 2, id: gift });
+    expect(b.last("refused")!.reason).toBe("permission");
+    room.handle(b.id, { t: "together", on: false });
+    expect(room.together).toBe(true);
+    room.handle(a.id, { t: "together", on: false });
+    room.handle(b.id, { t: "place", ref: 3, kind: "gift", x: 6, z: 7.4, yaw: 0 });
+    expect(b.last("refused")).toMatchObject({ ref: 3, reason: "permission" });
+  });
+
+  it("keeps a dropped seat for a minute, resumes in place, then promotes", async () => {
+    const { room, run, a, b } = await pair();
+    const token = a.last("welcome")!.token;
+    room.drop(a.id, a.send);
+    await run(30_000);
+    const again: ServerMessage[] = [];
+    expect(room.resume(token, (m) => again.push(m))).toBe(a.id);
+    expect(again[0]).toMatchObject({ t: "welcome", state: { x: 5, z: 5 } });
+    const send = room.players.get(a.id)!.send!;
+    room.drop(a.id, send);
+    await run(SEAT_MS + 500);
+    expect(room.host).toBe(b.id);
+    room.leave(b.id);
+    expect(room.empty).toBe(true);
+  });
+
+  it("keeps decorations where they were after everybody walks out of range and back", async () => {
+    const { room, run, a, b } = await pair();
+    room.leave(b.id);
+    room.handle(a.id, { t: "place", ref: 1, kind: "gift", x: 5, z: 3.4, yaw: 0 });
+    const before = JSON.stringify([...room.props.values()]);
+    let seq = 0;
+    const walk = async (mx: 127 | -127, seconds: number) => {
+      for (let i = 0; i < seconds * 2; i++) {
+        room.handle(a.id, { t: "move", e: 0, seq: ++seq, runs: [[mx, 0, 1, 30]] });
+        await run(500);
+      }
+    };
+    await walk(127, 420);
+    expect(a.last("ack")!.s.x).toBeGreaterThan(1900);
+    expect(room.world.hasAt(5, 3.4)).toBe(false);
+    await walk(-127, 419);
+    expect(room.world.hasAt(5, 3.4)).toBe(true);
+    expect(JSON.stringify([...room.props.values()])).toBe(before);
+  });
+
+  it("counts down together, and stops for everyone if somebody leaves", async () => {
+    const { room, run, a, b } = await pair();
+    const shot = { x: 0, y: 2, z: 0, tx: 5, ty: 1, tz: 5, fov: 28, filter: 1, stamp: true };
+    room.handle(a.id, { t: "photo", act: "plant", shot });
+    room.handle(b.id, { t: "photo", act: "join" });
+    room.handle(b.id, { t: "photo", act: "count" });
+    expect(room.photo!.countAt).toBeNull();
+    room.handle(a.id, { t: "photo", act: "count" });
+    await run(1000);
+    room.drop(b.id, b.send);
+    expect(a.last("photo")).toMatchObject({ why: "Bo stepped away", photo: { countAt: null } });
+    room.handle(a.id, { t: "photo", act: "count" });
+    await run(3500);
+    expect(a.last("shutter")!.p).toHaveLength(1);
+    expect(room.photo).toBeNull();
+  });
+});

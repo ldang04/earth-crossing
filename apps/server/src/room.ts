@@ -1,0 +1,398 @@
+import { randomBytes } from "node:crypto";
+import {
+  CODE_ALPHABET, CollisionWorld, EMOTE_KINDS, MAX_PLAYERS, PROP_KINDS, TICK, chunkCoord, chunkKey, judge, sanitizeAvatar, sanitizeName, solidCircles, stepMovement, worldPose,
+  type AvatarSpec, type ClientMessage, type EmoteKind, type MoveState, type PhotoState, type PlayerInfo, type Prop, type ServerMessage, type Shot, type WorldOrigin, type WorldPins,
+} from "@somewhere/shared";
+import type { BuildChunk } from "./collision.ts";
+
+/** A dropped player keeps their place for this long. */
+export const SEAT_MS = 60_000;
+const COUNT_MS = 3300;
+const SNAP_MS = 66;
+/** Seconds of saved-up walking accepted at once after a hiccup. */
+const BURST = 1.5;
+
+export type Send = (m: ServerMessage) => void;
+type Runs = Extract<ClientMessage, { t: "move" }>["runs"];
+
+type Player = {
+  id: string;
+  token: string;
+  name: string;
+  avatar: AvatarSpec;
+  send: Send | null;
+  joinedAt: number;
+  leftAt: number;
+  /** Set once their world has loaded and they are standing in it. */
+  here: boolean;
+  /** A host's proposed spawn, waiting for the server's copy of the street. */
+  proposal: { x: number; z: number; yaw: number } | null;
+  s: MoveState;
+  epoch: number;
+  queue: Array<{ seq: number; runs: Runs }>;
+  budget: number;
+  pose: EmoteKind | null;
+  emoteAt: number;
+};
+
+const num = (v: unknown, limit = 1e6): v is number => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= limit;
+const id = (n = 6) => randomBytes(n).toString("base64url");
+export const makeCode = () => [...randomBytes(5)].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
+
+function cleanShot(v: unknown): Shot | null {
+  const s = v as Shot | null;
+  if (!s || ![s.x, s.y, s.z, s.tx, s.ty, s.tz].every((n) => num(n)) || !num(s.fov, 90) || s.fov < 8) return null;
+  return { x: s.x, y: s.y, z: s.z, tx: s.tx, ty: s.ty, tz: s.tz, fov: s.fov, filter: num(s.filter, 3) ? Math.max(0, Math.round(s.filter)) : 0, stamp: s.stamp === true };
+}
+
+/** One private place and the people in it. Everything lives in memory and disappears with the last visitor. */
+export class Room {
+  readonly players = new Map<string, Player>();
+  readonly props = new Map<string, Prop>();
+  readonly world = new CollisionWorld();
+  host = "";
+  together = true;
+  photo: PhotoState | null = null;
+  private loading = new Set<string>();
+  private retryAt = new Map<string, number>();
+  private solids: Array<[number, number, number]> = [];
+  private lastTick: number;
+  private lastSnap = 0;
+  private waiting: Array<() => void> = [];
+
+  constructor(readonly code: string, readonly origin: WorldOrigin, readonly pins: WorldPins, private build: BuildChunk, private now: () => number = Date.now) {
+    this.lastTick = now();
+  }
+
+  private info(p: Player): PlayerInfo {
+    return { id: p.id, name: p.name, avatar: p.avatar, host: p.id === this.host, online: p.send !== null, x: p.s.x, z: p.s.z, yaw: p.s.yaw, here: p.here };
+  }
+  private all(m: ServerMessage, except?: Player) {
+    for (const p of this.players.values()) if (p !== except) p.send?.(m);
+  }
+  get full() {
+    return this.players.size >= MAX_PLAYERS;
+  }
+  get empty() {
+    return this.players.size === 0;
+  }
+
+  private welcome(p: Player) {
+    const host = this.players.get(this.host);
+    p.send?.({
+      t: "welcome", you: p.id, token: p.token, code: this.code, origin: this.origin, pins: this.pins,
+      spawn: p.here ? null : host && host !== p ? { x: host.s.x, z: host.s.z, yaw: host.s.yaw } : null,
+      state: p.here ? { ...p.s } : null, epoch: p.epoch, players: [...this.players.values()].map((q) => this.info(q)),
+      props: [...this.props.values()], together: this.together, photo: this.photo, now: this.now(),
+    });
+  }
+
+  join(name: unknown, avatar: unknown, send: Send): string {
+    const p: Player = {
+      id: id(), token: id(18), name: sanitizeName(name), avatar: sanitizeAvatar(avatar), send, joinedAt: this.now(), leftAt: 0, here: false, proposal: null,
+      s: { x: 0, z: 0, vx: 0, vz: 0, yaw: 0 }, epoch: 0, queue: [], budget: 0, pose: null, emoteAt: 0,
+    };
+    this.players.set(p.id, p);
+    if (!this.host) this.host = p.id;
+    this.want();
+    if (p.id === this.host || this.players.get(this.host)?.here) this.welcome(p);
+    // A friend with a quick finger waits until there is somebody to stand beside.
+    else this.waiting.push(() => this.players.has(p.id) && this.welcome(p));
+    return p.id;
+  }
+
+  resume(token: string, send: Send): string | null {
+    const p = [...this.players.values()].find((q) => q.token === token);
+    if (!p) return null;
+    // The same seat opened in a second window: the first one bows out.
+    p.send?.({ t: "error", code: "moved" });
+    p.send = send;
+    p.leftAt = 0;
+    p.queue = [];
+    p.epoch++;
+    p.s.vx = p.s.vz = 0;
+    this.welcome(p);
+    this.all({ t: "online", id: p.id, online: true }, p);
+    return p.id;
+  }
+
+  holds(playerId: string, send: Send) {
+    return this.players.get(playerId)?.send === send;
+  }
+
+  /** The connection dropped. The seat stays warm. */
+  drop(playerId: string, send: Send) {
+    const p = this.players.get(playerId);
+    if (!p || p.send !== send) return;
+    p.send = null;
+    p.leftAt = this.now();
+    p.queue = [];
+    this.all({ t: "online", id: p.id, online: false });
+    this.unphoto(p);
+  }
+
+  leave(playerId: string) {
+    const p = this.players.get(playerId);
+    if (!p) return;
+    this.players.delete(playerId);
+    this.unphoto(p);
+    this.all({ t: "gone", id: p.id, name: p.name });
+    if (p.id !== this.host) return;
+    const heir = [...this.players.values()].sort((a, b) => Number(b.send !== null) - Number(a.send !== null) || Number(b.here) - Number(a.here) || a.joinedAt - b.joinedAt)[0];
+    this.host = heir?.id ?? "";
+    if (!heir) return;
+    this.all({ t: "host", id: heir.id });
+    this.release();
+  }
+
+  private release() {
+    for (const go of this.waiting.splice(0)) go();
+  }
+
+  private unphoto(p: Player) {
+    const photo = this.photo;
+    if (!photo || !photo.joined.includes(p.id)) return;
+    if (photo.by === p.id || photo.countAt !== null) {
+      this.photo = photo.by === p.id ? null : { ...photo, joined: photo.joined.filter((x) => x !== p.id), countAt: null };
+      this.all({ t: "photo", photo: this.photo, why: `${p.name} stepped away` });
+    } else {
+      this.photo = { ...photo, joined: photo.joined.filter((x) => x !== p.id) };
+      this.all({ t: "photo", photo: this.photo });
+    }
+  }
+
+  /** Streets around everybody, wherever they have wandered, and nothing else. */
+  private want() {
+    const wanted = new Set<string>();
+    const load: Array<[number, number]> = [];
+    for (const p of this.players.values()) {
+      for (const ox of [-300, 0, 300]) for (const oz of [-300, 0, 300]) {
+        const cx = chunkCoord(p.s.x + ox);
+        const cz = chunkCoord(p.s.z + oz);
+        const key = chunkKey(cx, cz);
+        if (wanted.has(key)) continue;
+        wanted.add(key);
+        if (!this.world.has(cx, cz) && !this.loading.has(key) && (this.retryAt.get(key) ?? 0) < this.now()) load.push([cx, cz]);
+      }
+    }
+    for (const [cx, cz] of load) {
+      const key = chunkKey(cx, cz);
+      this.loading.add(key);
+      this.build(cx, cz, this.origin, this.pins)
+        .then((payload) => this.world.add(payload), () => this.retryAt.set(key, this.now() + 3000))
+        .finally(() => this.loading.delete(key));
+    }
+    for (const key of this.world.keys()) {
+      const [cx, cz] = key.split(",").map(Number);
+      const near = [...this.players.values()].some((p) => Math.abs((cx + 0.5) * 1000 - p.s.x) < 1100 && Math.abs((cz + 0.5) * 1000 - p.s.z) < 1100);
+      if (!near && !wanted.has(key)) this.world.remove(cx, cz);
+    }
+  }
+  private ready(x: number, z: number) {
+    for (const ox of [-62, 62]) for (const oz of [-62, 62]) if (!this.world.hasAt(x + ox, z + oz)) return false;
+    return true;
+  }
+
+  private open(x: number, z: number, r = 0.42) {
+    return this.world.hasAt(x, z) && !this.world.blocked(x, z, r) && !this.solids.some((c) => Math.hypot(c[0] - x, c[1] - z) < r + c[2]);
+  }
+
+  /** A clear spot about two metres from the host, in front of them when possible, facing them. */
+  private beside(host: Player, guest: Player) {
+    const { x, z, yaw } = host.s;
+    const others = [...this.players.values()].filter((q) => q.here && q !== guest);
+    for (const r of [2.1, 1.5, 2.8, 3.8, 5]) {
+      for (const turn of [0.6, -0.6, 1.3, -1.3, 2, -2, 0, 2.7, -2.7, Math.PI]) {
+        const px = x + Math.sin(yaw + turn) * r;
+        const pz = z + Math.cos(yaw + turn) * r;
+        if (!this.open(px, pz) || !this.open((px + x) / 2, (pz + z) / 2, 0.2)) continue;
+        if (Math.abs(this.world.height(px, pz) - this.world.height(x, z)) > 1.2) continue;
+        if (others.some((q) => Math.hypot(q.s.x - px, q.s.z - pz) < 0.9)) continue;
+        return { x: px, z: pz, yaw: Math.atan2(x - px, z - pz) };
+      }
+    }
+    // Friends pass through each other, so standing together always works.
+    return { x, z, yaw: yaw + Math.PI };
+  }
+
+  private arrive(p: Player, at: { x: number; z: number; yaw: number }, warp: boolean) {
+    p.s = { x: at.x, z: at.z, vx: 0, vz: 0, yaw: at.yaw };
+    p.here = true;
+    p.proposal = null;
+    if (warp) {
+      p.epoch++;
+      p.queue = [];
+      p.send?.({ t: "warp", epoch: p.epoch, s: { ...p.s }, arrive: true });
+    }
+    this.all({ t: "joined", player: this.info(p), arriving: true }, p);
+    if (p.id === this.host) this.release();
+  }
+
+  private settle(p: Player) {
+    const at = p.proposal!;
+    if (!this.ready(at.x, at.z)) return;
+    const host = this.players.get(this.host);
+    if (host && host !== p && host.here) return this.arrive(p, this.beside(host, p), true);
+    if (host !== p) return;
+    if (this.open(at.x, at.z, 0.3)) return this.arrive(p, at, false);
+    for (let r = 1; r < 60; r += 1.5) for (let a = 0; a < 6.28; a += 0.5) {
+      const x = at.x + Math.cos(a) * r;
+      const z = at.z + Math.sin(a) * r;
+      if (this.open(x, z)) return this.arrive(p, { x, z, yaw: at.yaw }, true);
+    }
+  }
+
+  tick() {
+    const now = this.now();
+    const dt = Math.min(1, (now - this.lastTick) / 1000);
+    this.lastTick = now;
+    for (const p of [...this.players.values()]) if (!p.send && now - p.leftAt > SEAT_MS) this.leave(p.id);
+    this.want();
+    for (const p of this.players.values()) {
+      if (p.proposal) this.settle(p);
+      const clear = p.here && this.ready(p.s.x, p.s.z);
+      // While the street is still loading here, walking is held, never lost.
+      p.budget = Math.min(p.budget + dt / TICK * 1.04, clear ? BURST / TICK : 20 / TICK);
+      if (!clear) continue;
+      let acked = -1;
+      while (p.queue.length && p.budget >= 1) {
+        const m = p.queue.shift()!;
+        for (const [mx, mz, jog, n] of m.runs) {
+          const input = { mx: mx / 127, mz: mz / 127, jog: jog === 1 };
+          for (let i = 0; i < n && p.budget >= 1; i++, p.budget--) stepMovement(p.s, input, this.world, this.solids);
+        }
+        acked = m.seq;
+      }
+      if (acked >= 0) p.send?.({ t: "ack", e: p.epoch, seq: acked, s: { ...p.s } });
+    }
+    if (this.photo?.countAt && now >= this.photo.countAt) this.shutter();
+    if (now - this.lastSnap >= SNAP_MS - 5 && this.players.size > 1) {
+      this.lastSnap = now;
+      const r = (v: number) => Math.round(v * 1000) / 1000;
+      this.all({ t: "snap", now, p: [...this.players.values()].filter((p) => p.here).map((p) => [p.id, r(p.s.x), r(p.s.z), r(p.s.yaw), r(Math.hypot(p.s.vx, p.s.vz))]) });
+    }
+  }
+
+  private shutter() {
+    const photo = { ...this.photo!, countAt: null };
+    this.photo = null;
+    const fallback: EmoteKind[] = ["peace", "wave", "cheer", "heart"];
+    const p = photo.joined.flatMap((pid, i) => {
+      const q = this.players.get(pid);
+      return q?.here ? [[q.id, q.s.x, q.s.z, q.s.yaw, q.pose ?? fallback[i % 4]] as [string, number, number, number, EmoteKind]] : [];
+    });
+    this.all({ t: "shutter", photo, p });
+    this.all({ t: "photo", photo: null });
+  }
+
+  private mayDecorate(p: Player) {
+    return p.id === this.host || this.together;
+  }
+
+  handle(playerId: string, m: ClientMessage) {
+    const p = this.players.get(playerId);
+    if (!p) return;
+    const now = this.now();
+    switch (m.t) {
+      case "ready":
+        if (p.here || !num(m.x, 450) && p.id === this.host || !num(m.z, 450) && p.id === this.host || !num(m.yaw, 10)) return;
+        if (p.id === this.host) {
+          p.proposal = { x: m.x, z: m.z, yaw: m.yaw };
+          p.s = { ...p.proposal, vx: 0, vz: 0 };
+        } else {
+          const host = this.players.get(this.host)!;
+          p.proposal = { x: host.s.x, z: host.s.z, yaw: host.s.yaw };
+          p.s = { ...p.proposal, vx: 0, vz: 0 };
+        }
+        return;
+      case "move": {
+        if (m.e !== p.epoch || !Number.isInteger(m.seq) || !Array.isArray(m.runs) || m.runs.length > 40 || p.queue.length > 500) return;
+        let ticks = 0;
+        for (const r of m.runs) {
+          if (!Array.isArray(r) || !Number.isInteger(r[0]) || !Number.isInteger(r[1]) || Math.hypot(r[0], r[1]) > 128.5 || (r[2] !== 0 && r[2] !== 1) || !Number.isInteger(r[3]) || r[3] < 1) return;
+          ticks += r[3];
+        }
+        if (ticks <= 90) p.queue.push({ seq: m.seq, runs: m.runs });
+        return;
+      }
+      case "emote":
+        if (!EMOTE_KINDS.includes(m.kind) || now - p.emoteAt < 250) return;
+        p.emoteAt = now;
+        if (this.photo?.joined.includes(p.id)) p.pose = m.kind;
+        this.all({ t: "emote", id: p.id, kind: m.kind }, p);
+        return;
+      case "point":
+        if (!num(m.x) || !num(m.y) || !num(m.z) || !p.here || Math.hypot(m.x - p.s.x, m.z - p.s.z) > 160 || now - p.emoteAt < 250) return;
+        p.emoteAt = now;
+        this.all({ t: "point", id: p.id, x: m.x, y: m.y, z: m.z });
+        return;
+      case "place": {
+        if (!PROP_KINDS.includes(m.kind) || !num(m.x) || !num(m.z) || !num(m.yaw, 100) || !num(m.ref, 2 ** 31)) return;
+        const old = m.id ? this.props.get(m.id) : undefined;
+        if (m.id && !old) return p.send?.({ t: "refused", ref: m.ref, reason: "unknown" });
+        if (!this.mayDecorate(p) || (old && old.by !== p.id && p.id !== this.host)) return p.send?.({ t: "refused", ref: m.ref, reason: "permission" });
+        const people = [...this.players.values()].filter((q) => q.here).map((q) => q.s);
+        const v = judge(this.world, this.props, { kind: old?.kind ?? m.kind, x: m.x, z: m.z, yaw: m.yaw, id: old?.id }, p.s, people);
+        if (!v.ok) return p.send?.({ t: "refused", ref: m.ref, reason: v.reason ?? "unknown" });
+        const prop: Prop = { id: old?.id ?? id(), kind: old?.kind ?? m.kind, ...v.prop, by: old?.by ?? p.id, lit: old?.lit ?? true };
+        this.props.set(prop.id, prop);
+        this.solids = solidCircles(this.props);
+        this.all({ t: "prop", prop, ref: m.ref }, undefined);
+        return;
+      }
+      case "remove": {
+        const prop = this.props.get(m.id);
+        if (!prop) return;
+        if (p.id !== this.host && (prop.by !== p.id || !this.together)) return p.send?.({ t: "refused", ref: m.ref, reason: "permission" });
+        if ([...this.props.values()].some((q) => q.parent === prop.id)) return p.send?.({ t: "refused", ref: m.ref, reason: "children" });
+        this.props.delete(prop.id);
+        this.solids = solidCircles(this.props);
+        this.all({ t: "unprop", id: prop.id });
+        return;
+      }
+      case "candles": {
+        const prop = this.props.get(m.id);
+        if (!prop || prop.kind !== "cake" || typeof m.lit !== "boolean" || prop.lit === m.lit) return;
+        const at = worldPose(prop, this.props);
+        if (Math.hypot(at.x - p.s.x, at.z - p.s.z) > 4) return;
+        prop.lit = m.lit;
+        this.all({ t: "candles", id: prop.id, lit: prop.lit, by: p.id });
+        return;
+      }
+      case "together":
+        if (p.id !== this.host) return;
+        this.together = m.on === true;
+        this.all({ t: "together", on: this.together });
+        return;
+      case "photo":
+        return this.onPhoto(p, m);
+      default:
+        return;
+    }
+  }
+
+  private onPhoto(p: Player, m: Extract<ClientMessage, { t: "photo" }>) {
+    if (!p.here) return;
+    const photo = this.photo;
+    const tell = (next: PhotoState | null) => this.all({ t: "photo", photo: (this.photo = next) });
+    if (m.act === "plant") {
+      const shot = cleanShot(m.shot);
+      if (!shot) return;
+      if (photo) return p.send?.({ t: "photo", photo });
+      for (const q of this.players.values()) q.pose = null;
+      return tell({ id: id(), by: p.id, shot, joined: [p.id], countAt: null });
+    }
+    if (!photo) return;
+    const mine = photo.by === p.id;
+    if (m.act === "aim") {
+      const shot = cleanShot(m.shot);
+      if (mine && shot && photo.countAt === null) tell({ ...photo, shot });
+    } else if (m.act === "join") {
+      if (!photo.joined.includes(p.id) && photo.countAt === null) tell({ ...photo, joined: [...photo.joined, p.id] });
+    } else if (m.act === "decline") {
+      if (!mine) this.unphoto(p);
+    } else if (m.act === "count") {
+      if (mine && photo.countAt === null) tell({ ...photo, countAt: this.now() + COUNT_MS });
+    } else if (m.act === "cancel" && mine) tell(null);
+  }
+}

@@ -1,0 +1,437 @@
+import * as THREE from "three";
+import { HAIR_COLORS, SKINS, type AvatarSpec } from "@somewhere/shared";
+import { ATMOSPHERE, NOISE } from "../world/glsl.ts";
+import { uniforms as world } from "../world/materials.ts";
+import { FACE, faceTexture, type Expression } from "./face.ts";
+import { PATTERN, hair, hand, hat, head, outfit, type Piece } from "./parts.ts";
+
+/** The sculpt is modelled about 1.13 units tall; in the world it stands at door height. */
+export const DOLL_SCALE = 1.5;
+
+export const EMOTES = ["wave", "laugh", "heart", "point", "peace", "cheer", "blow"] as const;
+export type Emote = (typeof EMOTES)[number];
+const EMOTE_SECONDS: Record<Emote, number> = { wave: 2.2, laugh: 2.4, heart: 2.6, point: 2.4, peace: 3, cheer: 2, blow: 1.7 };
+
+type FaceUniforms = { uFace: { value: THREE.Texture | null }; uClip: { value: THREE.Vector2 } };
+
+/** Cloth, wool, leather, rubber and hair, drawn from sculpt-space coordinates so nothing needs UVs. */
+function clothMaterial(color: string, pattern: number, gloss = 0, extra?: Partial<FaceUniforms>): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.92 - gloss * 0.62, metalness: 0, vertexColors: true });
+  const face: FaceUniforms = { uFace: extra?.uFace ?? { value: null }, uClip: extra?.uClip ?? { value: new THREE.Vector2(99, 0) } };
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, face, world);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vObj; varying vec3 vWp;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvObj = position; vWp = (modelMatrix * vec4(transformed, 1.)).xyz;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\n#define PATTERN ${pattern}\nvarying vec3 vObj; varying vec3 vWp; uniform sampler2D uFace; uniform vec2 uClip; float gB;\n${NOISE}${ATMOSPHERE}
+        vec3 bumpN(vec3 n, vec3 p, float h, float face){ vec3 dx = dFdx(p), dy = dFdy(p); vec3 a = cross(dy, n), b = cross(n, dx); float det = dot(dx, a) * face;
+          vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(det) * n - g); }`)
+      .replace("#include <color_fragment>", `
+        float crease = vColor.r; diffuseColor.rgb *= mix(vec3(.62, .50, .50), vec3(1.), smoothstep(.45, .92, crease));
+        gB = 0.; vec3 o = vObj; float ang = atan(o.x, o.z); float px = length(fwidth(o)); float q = clamp(1.6 - px * 260., 0., 1.);
+        #if PATTERN == 5
+          if (o.y + o.z * uClip.y > uClip.x) discard;
+          float st = vnoise(vec2(ang * 26. + o.y * 5., o.y * 7.)) * .6 + vnoise(vec2(ang * 61., o.y * 11.)) * .4;
+          diffuseColor.rgb *= .82 + st * .4; gB = st * .0032;
+        #elif PATTERN == 1
+          float a = ang * .135; float col = fract(a / .085 + .5); float r = o.y / .02;
+          float cable = abs(sin(o.y * 78. + (col < .5 ? 0. : 3.14))) ; float inC = smoothstep(.5, .36, abs(col - .5) * 2.);
+          float rope = sqrt(max(0., 1. - pow((col - .5) * 4.2 + sin(o.y * 78.) * .42, 2.))) * .8 + sqrt(max(0., 1. - pow((col - .5) * 4.2 - sin(o.y * 78.) * .42, 2.))) * .5;
+          float st = abs(fract(a / .0135) - .5); float v = abs(fract(r + st * 1.3) - .5) * 2.;
+          float h = mix(v * .5, .5 + rope * .7, inC); gB = h * .0062; diffuseColor.rgb *= mix(.93, .74 + h * .34, q);
+        #elif PATTERN == 2
+          float rib = abs(sin(ang * 25.)); float st = abs(fract(o.y / .0135 + rib * .4) - .5) * 2.; float h = pow(rib, .6) + st * .16;
+          gB = h * .0072; diffuseColor.rgb *= mix(.92, .62 + h * .42, q);
+        #elif PATTERN == 3
+          float tw = sin((o.x + o.y + o.z) * 900.) * .5 + .5; float w = fbm(o.xy * 24. + o.z * 13.); diffuseColor.rgb *= .86 + w * .3 + (tw - .5) * .07 * q; gB = tw * .0005 * q;
+        #elif PATTERN == 4
+          float w = fbm(vec2(ang * 5., o.y * 34.)); gB = w * .0055; diffuseColor.rgb *= .9 + w * .2;
+        #elif PATTERN == 6
+          float w = vnoise(o.xy * 70.) * .6 + vnoise(o.zy * 160.) * .4; gB = w * .0012; diffuseColor.rgb *= .9 + w * .2;
+        #elif PATTERN == 7
+          float w = sin(o.x * 700.) * sin(o.y * 700.); diffuseColor.rgb *= .97 + w * .04 * q;
+        #elif PATTERN == 8
+          float s = smoothstep(.46, .5, abs(fract(o.y / .058) - .5) * 1.0 + .24); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .10, .075) * crease, s);
+          diffuseColor.rgb *= .97 + sin(o.x * 700.) * sin(o.y * 700.) * .03 * q;
+        #elif PATTERN == 10
+          float w = sin(ang * 90.) * sin(length(o.xz) * 330. + o.y * 330.); gB = w * .0016; diffuseColor.rgb *= .9 + w * .13 * q;
+        #elif PATTERN == 11
+          float s = step(.5, fract((o.y * .8 + ang * .05) / .07)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.98, .93, .82), s);
+        #elif PATTERN == 12
+          if (o.z > .02) { vec2 uv = vec2(o.x / ${FACE.size.toFixed(3)} + .5, (o.y - ${FACE.y.toFixed(3)}) / ${FACE.size.toFixed(3)} + .5);
+            if (uv.x > 0. && uv.x < 1. && uv.y > 0. && uv.y < 1.) { vec4 t = texture2D(uFace, uv); diffuseColor.rgb = diffuseColor.rgb * (1. - t.a) + t.rgb; } }
+        #endif`)
+      .replace("#include <normal_fragment_maps>", "normal = bumpN(normal, -vViewPosition, gB * q, faceDirection);")
+      .replace("#include <fog_fragment>", `
+        { float nv = max(dot(normalize(vViewPosition), normal), 0.); float rim = pow(1. - nv, 2.6);
+          gl_FragColor.rgb += diffuseColor.rgb * mix(uSkyLow, uSunGlow, .4) * rim * ${pattern === PATTERN.skin ? ".34" : ".42"};
+          ${pattern === PATTERN.skin ? "gl_FragColor.rgb += diffuseColor.rgb * vec3(.09, .05, .04);" : ""}
+          ${gloss > 0.25 ? `vec3 r = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix); gl_FragColor.rgb += skyColor(vec3(r.x, abs(r.y), r.z)) * (.03 + .3 * pow(1. - nv, 3.)) * ${gloss.toFixed(2)};` : ""} }`);
+  };
+  m.customProgramCacheKey = () => `cloth${pattern}-${gloss}`;
+  return m;
+}
+
+const damp = (a: number, b: number, tau: number, dt: number) => a + (b - a) * (1 - Math.exp(-dt / tau));
+
+type Joint = THREE.Group;
+type Pose = { hipY: number; lean: number; twist: number; roll: number; headX: number; headY: number; headZ: number; armL: number[]; armR: number[]; elbowL: number; elbowR: number; legL: number; legR: number; kneeL: number; kneeR: number };
+
+/** One compatible rig for every look. All motion is driven from the frame loop, never from React. */
+export class Doll {
+  readonly root = new THREE.Group();
+  readonly name: string;
+  private body = new THREE.Group();
+  private joints = {} as Record<"hips" | "torso" | "head" | "armL" | "armR" | "foreL" | "foreR" | "legL" | "legR" | "shinL" | "shinR" | "footL" | "footR" | "hair", Joint>;
+  private face: FaceUniforms = { uFace: { value: null }, uClip: { value: new THREE.Vector2(99, 0) } };
+  private materials: THREE.Material[] = [];
+  private spec!: AvatarSpec;
+  private phase = 0;
+  private time = Math.random() * 20;
+  private blinkAt = 1.5;
+  private speed = 0;
+  private fidgetAt = 4;
+  private fidget = { kind: 0, t: 99 };
+  private emote: { kind: Emote; t: number } | null = null;
+  private yawRate = 0;
+  private lastYaw = 0;
+  private hairSwing = { x: 0, v: 0, z: 0, w: 0 };
+  private squash = { y: 1, v: 0 };
+  private expression: Expression = "neutral";
+  private pose: Pose = { hipY: 0, lean: 0, twist: 0, roll: 0, headX: 0, headY: 0, headZ: 0, armL: [0, 0, 0], armR: [0, 0, 0], elbowL: 0, elbowR: 0, legL: 0, legR: 0, kneeL: 0, kneeR: 0 };
+  /** World point to glance at: a nearby friend, or the lens. */
+  glance: THREE.Vector3 | null = null;
+  /** Held while posing for a photo. */
+  mood: Expression | null = null;
+
+  constructor(spec: AvatarSpec, name = "") {
+    this.name = name;
+    this.root.add(this.body);
+    this.root.scale.setScalar(DOLL_SCALE);
+    const j = (parent: THREE.Object3D, x: number, y: number, z = 0) => {
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      parent.add(g);
+      return g;
+    };
+    const hips = j(this.body, 0, 0.352);
+    const torso = j(hips, 0, 0.03);
+    const headJ = j(torso, 0, 0.305);
+    const armL = j(torso, 0.142, 0.222);
+    const armR = j(torso, -0.142, 0.222);
+    const legL = j(hips, 0.075, 0);
+    const legR = j(hips, -0.075, 0);
+    const shinL = j(legL, 0, -0.135);
+    const shinR = j(legR, 0, -0.135);
+    this.joints = {
+      hips, torso, head: headJ, armL, armR, foreL: j(armL, 0, -0.108), foreR: j(armR, 0, -0.108), legL, legR, shinL, shinR,
+      footL: j(shinL, 0, -0.122), footR: j(shinR, 0, -0.122), hair: j(headJ, 0, 0),
+    };
+    const blob = new THREE.Mesh(
+      new THREE.CircleGeometry(0.34, 28),
+      new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, vertexShader: "varying vec2 v; void main(){ v = uv - .5; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "varying vec2 v; void main(){ float d = length(v) * 2.; gl_FragColor = vec4(.12, .07, .07, .5 * smoothstep(1., .1, d)); }" }),
+    );
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.y = 0.025;
+    this.root.add(blob);
+    this.setSpec(spec);
+  }
+
+  setSpec(spec: AvatarSpec) {
+    this.spec = spec;
+    for (const joint of Object.values(this.joints)) for (const c of [...joint.children]) if (c instanceof THREE.Mesh) joint.remove(c);
+    for (const m of this.materials) m.dispose();
+    this.materials = [];
+    const skin = SKINS[spec.skin];
+    const add = (joint: Joint, piece: Piece, extra?: Partial<FaceUniforms>) => {
+      const material = clothMaterial(piece.color, piece.pattern, piece.gloss ?? 0, extra);
+      const mesh = new THREE.Mesh(piece.geometry, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.materials.push(material);
+      joint.add(mesh);
+      return mesh;
+    };
+    const J = this.joints;
+    const cap = hat(spec.hat);
+    this.face.uClip.value.set(cap ? cap.clip : 99, cap ? cap.tilt : 0);
+    add(J.head, { geometry: head(), color: skin, pattern: PATTERN.skin }, { uFace: this.face.uFace });
+    add(J.hair, { geometry: hair(spec.hair), color: HAIR_COLORS[spec.hairColor], pattern: PATTERN.hair, gloss: 0.18 }, { uClip: this.face.uClip });
+    for (const piece of cap?.pieces ?? []) {
+      const m = add(J.head, piece);
+      m.rotation.x = -(cap?.lean ?? 0);
+      m.position.y = cap?.lean ? 0.012 : 0;
+    }
+    const o = outfit(spec.outfit);
+    o.torso.forEach((x) => add(J.torso, x));
+    for (const s of ["L", "R"] as const) {
+      o.upperArm.forEach((x) => add(J[`arm${s}`], x));
+      o.foreArm.forEach((x) => add(J[`fore${s}`], x));
+      add(J[`fore${s}`], { geometry: hand(), color: skin, pattern: PATTERN.plain }).position.y = -0.118;
+      o.thigh.forEach((x) => add(J[`leg${s}`], x));
+      o.shin.forEach((x) => add(J[`shin${s}`], x));
+      o.foot.forEach((x) => add(J[`foot${s}`], x));
+    }
+    if (spec.glasses) {
+      const mat = new THREE.MeshStandardMaterial({ color: "#4A2E22", roughness: 0.35 });
+      this.materials.push(mat);
+      const rim = (x: number) => {
+        const t = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.0085, 10, 32), mat);
+        t.position.set(x, 0.2, 0.213);
+        t.rotation.y = x * 2.3;
+        t.castShadow = true;
+        J.head.add(t);
+      };
+      rim(0.083);
+      rim(-0.083);
+      const bar = (a: THREE.Vector3, b: THREE.Vector3) => {
+        const g = new THREE.Mesh(new THREE.CapsuleGeometry(0.0065, a.distanceTo(b), 4, 8), mat);
+        g.position.copy(a).add(b).multiplyScalar(0.5);
+        g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+        J.head.add(g);
+      };
+      bar(new THREE.Vector3(-0.022, 0.206, 0.222), new THREE.Vector3(0.022, 0.206, 0.222));
+      for (const s of [-1, 1]) bar(new THREE.Vector3(s * 0.143, 0.206, 0.2), new THREE.Vector3(s * 0.236, 0.206, 0.02));
+    }
+    this.paint(this.expression);
+  }
+
+  private paint(e: Expression) {
+    this.expression = e;
+    const deep = this.spec.skin === 4 || this.spec.skin === 5;
+    const blush = deep ? "#D9604A" : this.spec.skin === 7 ? "#EE8E8E" : "#F2806E";
+    this.face.uFace.value = faceTexture(this.spec.eyes, this.spec.mouth, blush, deep ? "#2A1812" : HAIR_COLORS[this.spec.hairColor], e);
+  }
+
+  play(kind: Emote) {
+    this.emote = { kind, t: 0 };
+  }
+  /** Hold one exact moment of a pose, the same on every screen. */
+  strike(kind: Emote, yaw: number) {
+    this.time = 3;
+    this.phase = 0;
+    this.speed = 0;
+    this.lastYaw = yaw;
+    this.fidget.t = 99;
+    this.blinkAt = 2;
+    this.play(kind);
+    const at = { wave: 0.72, laugh: 0.7, heart: 0.9, point: 0.8, peace: 0.9, cheer: 0.99, blow: 0.9 }[kind];
+    for (let t = 0; t < at; t += 1 / 60) this.update(1 / 60, 0, yaw);
+  }
+  get playing() {
+    return this.emote?.kind ?? null;
+  }
+  /** A soft landing squash, for arrivals and hops. */
+  bounce(strength = 1) {
+    this.squash.v = -3.4 * strength;
+  }
+
+  update(dt: number, metresPerSecond: number, yaw: number) {
+    const speed = metresPerSecond / DOLL_SCALE;
+    this.time += dt;
+    const t = this.time;
+    this.speed = damp(this.speed, speed, 0.07, dt);
+    const s = this.speed;
+    const move = Math.min(1, s / 1.2);
+    const jog = Math.max(0, Math.min(1, (s - 2) / 1.2));
+    let dy = yaw - this.lastYaw;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    this.lastYaw = yaw;
+    this.yawRate = damp(this.yawRate, dt > 0 ? dy / dt : 0, 0.1, dt);
+
+    // Feet cover ground at the speed of travel. Turning on the spot also shuffles them.
+    const stride = 0.92 + jog * 0.42;
+    this.phase += ((s + Math.min(1.4, Math.abs(this.yawRate) * 0.12) * (1 - move)) / stride) * Math.PI * 2 * dt;
+    const step = Math.max(move, Math.min(0.35, Math.abs(this.yawRate) * 0.05));
+    const sin = Math.sin(this.phase);
+    const cos = Math.cos(this.phase);
+    const breathe = Math.sin(t * 1.9);
+    const sway = Math.sin(t * 0.62);
+    const amp = (0.62 + jog * 0.34) * step;
+
+    const w: Pose = {
+      hipY: Math.abs(cos) * (0.024 + jog * 0.026) * step - 0.012 * step + breathe * 0.0028 * (1 - move),
+      lean: 0.05 * move + jog * 0.13,
+      twist: sin * 0.13 * step,
+      roll: cos * 0.035 * step - Math.max(-0.12, Math.min(0.12, this.yawRate * 0.02)) + sway * 0.022 * (1 - move),
+      headX: -0.03 * move - jog * 0.09 + breathe * 0.012,
+      headY: -sin * 0.06 * step + Math.sin(t * 0.41) * 0.1 * (1 - move),
+      headZ: -cos * 0.03 * step + sway * 0.045 * (1 - move),
+      armL: [-sin * (0.62 + jog * 0.3) * step, 0, 0.3 - jog * 0.05 + breathe * 0.02 * (1 - move)],
+      armR: [sin * (0.62 + jog * 0.3) * step, 0, -0.3 + jog * 0.05 - breathe * 0.02 * (1 - move)],
+      elbowL: -0.28 - jog * 0.95 - move * 0.12,
+      elbowR: -0.28 - jog * 0.95 - move * 0.12,
+      legL: sin * amp + sway * 0.02 * (1 - move),
+      legR: -sin * amp + sway * 0.02 * (1 - move),
+      kneeL: Math.max(0, cos) * (0.85 + jog * 0.45) * step,
+      kneeR: Math.max(0, -cos) * (0.85 + jog * 0.45) * step,
+    };
+
+    let want: Expression = this.mood ?? "neutral";
+    // Small signs of life when nobody is steering.
+    if (move < 0.05 && !this.emote) {
+      this.fidgetAt -= dt;
+      if (this.fidgetAt <= 0) {
+        this.fidget = { kind: Math.floor(Math.random() * 5), t: 0 };
+        this.fidgetAt = 5 + Math.random() * 5;
+      }
+    } else this.fidgetAt = Math.max(this.fidgetAt, 2.5);
+    this.fidget.t += dt;
+    const ft = this.fidget.t;
+    if (move < 0.05 && !this.emote && ft < 2.6) {
+      const k = Math.sin(Math.min(1, ft / 2.6) * Math.PI);
+      if (this.fidget.kind === 0) {
+        w.headY += Math.sin(ft * 2.4) * 0.62 * k;
+        w.headX -= 0.08 * k;
+      } else if (this.fidget.kind === 1) {
+        // Rock on the toes, hands behind the back.
+        w.hipY += (0.5 - 0.5 * Math.cos(ft * 7)) * 0.022 * k;
+        w.armL = [0.5 * k, 0, 0.3 - 0.2 * k];
+        w.armR = [0.5 * k, 0, -0.3 + 0.2 * k];
+      } else if (this.fidget.kind === 2) {
+        // A long stretch.
+        w.armL = [-2.75 * k, 0, 0.3 + 0.18 * k];
+        w.armR = [-2.75 * k, 0, -0.3 - 0.18 * k];
+        w.headX -= 0.2 * k;
+        w.hipY += 0.016 * k;
+        if (k > 0.45) want = "blink";
+      } else if (this.fidget.kind === 3) {
+        // Tug the hat or tidy the hair.
+        w.armR = [-2.35 * k, 0, -0.3 - 0.35 * k];
+        w.elbowR = -0.3 - 1.15 * k;
+        w.headZ += 0.09 * k;
+        w.headX += 0.06 * k;
+      } else {
+        w.headX += 0.26 * k;
+        w.legR += Math.sin(ft * 7) * 0.16 * k;
+        w.roll += 0.04 * k;
+      }
+    }
+
+    if (this.emote) {
+      this.emote.t += dt;
+      const { kind, t: e } = this.emote;
+      const total = EMOTE_SECONDS[kind];
+      const k = Math.min(1, e / 0.22) * Math.min(1, Math.max(0, (total - e) / 0.3));
+      const mixTo = (a: number[], b: number[]) => a.map((v, i) => v + (b[i] - v) * k);
+      if (kind === "wave") {
+        w.armR = mixTo(w.armR, [-0.15, 0, -2.55 + Math.sin(e * 11) * 0.1]);
+        w.elbowR += (Math.sin(e * 11) * 0.45 - 0.2 - w.elbowR) * k;
+        w.headZ += 0.12 * k;
+        want = "happy";
+      } else if (kind === "laugh") {
+        const b = Math.abs(Math.sin(e * 11));
+        w.hipY += b * 0.02 * k;
+        w.headX -= (0.16 + b * 0.06) * k;
+        w.armL = mixTo(w.armL, [-0.95, 0, -0.25]);
+        w.armR = mixTo(w.armR, [-0.95, 0, 0.25]);
+        w.elbowL += (-1.35 - w.elbowL) * k;
+        w.elbowR += (-1.35 - w.elbowR) * k;
+        want = "laugh";
+      } else if (kind === "heart") {
+        w.armL = mixTo(w.armL, [-0.2, 0, 2.62]);
+        w.armR = mixTo(w.armR, [-0.2, 0, -2.62]);
+        w.elbowL += (0.02 - w.elbowL) * k;
+        w.elbowR += (0.02 - w.elbowR) * k;
+        w.roll += Math.sin(e * 5) * 0.09 * k;
+        w.headZ += Math.sin(e * 5) * 0.09 * k;
+        want = "happy";
+      } else if (kind === "point") {
+        w.armR = mixTo(w.armR, [-1.62, 0, -0.08]);
+        w.elbowR += (-0.02 - w.elbowR) * k;
+        w.lean += 0.07 * k;
+        w.hipY += Math.max(0, Math.sin(e * 9)) * 0.016 * k;
+        want = e < 1.6 ? "happy" : "neutral";
+      } else if (kind === "peace") {
+        w.armR = mixTo(w.armR, [-1.7, 0, -0.75]);
+        w.elbowR += (-1.5 - w.elbowR) * k;
+        w.headZ -= 0.2 * k;
+        w.roll -= 0.05 * k;
+        want = "wink";
+      } else if (kind === "cheer") {
+        const hop = Math.max(0, Math.sin(e * 8));
+        this.body.position.y = hop * 0.1 * k;
+        w.armL = mixTo(w.armL, [-0.1, 0, 2.5]);
+        w.armR = mixTo(w.armR, [-0.1, 0, -2.5]);
+        w.legL -= hop * 0.2 * k;
+        w.legR += hop * 0.2 * k;
+        want = "laugh";
+      } else {
+        w.lean += 0.26 * k;
+        w.headX += (e < 0.6 ? -0.2 : 0.14) * k;
+        want = e < 0.6 ? "surprise" : "blow";
+      }
+      if (e >= total) {
+        this.emote = null;
+        this.body.position.y = 0;
+      }
+    }
+
+    if (this.glance) {
+      const local = this.root.worldToLocal(this.glance.clone());
+      const ang = Math.atan2(local.x, local.z);
+      if (Math.abs(ang) < 1.9) {
+        w.headY = Math.max(-0.85, Math.min(0.85, ang));
+        w.headX += Math.max(-0.35, Math.min(0.35, -Math.atan2(local.y - 0.85, Math.hypot(local.x, local.z)) * 0.6));
+      }
+    }
+
+    // Ease everything, so poses melt into each other.
+    const p = this.pose;
+    const quick = 0.045;
+    const soft = 0.12;
+    for (const key of ["hipY", "legL", "legR", "kneeL", "kneeR", "twist"] as const) p[key] = damp(p[key], w[key], quick, dt);
+    for (const key of ["lean", "roll", "headX", "headY", "headZ"] as const) p[key] = damp(p[key], w[key], soft, dt);
+    for (const key of ["elbowL", "elbowR"] as const) p[key] = damp(p[key], w[key], 0.07, dt);
+    for (const key of ["armL", "armR"] as const) p[key] = p[key].map((v, i) => damp(v, w[key][i], 0.07, dt));
+
+    const J = this.joints;
+    J.hips.position.y = 0.352 + p.hipY;
+    J.hips.rotation.set(0, p.twist * 0.6, p.roll * 0.5);
+    J.torso.rotation.set(p.lean, p.twist * -1.2, p.roll);
+    const inhale = 1 + breathe * 0.008 * (1 - move);
+    J.torso.scale.set(inhale, 1, inhale);
+    J.head.rotation.set(p.headX - p.lean * 0.6, p.headY + p.twist * 0.7, p.headZ - p.roll * 0.7, "YXZ");
+    J.armL.rotation.set(p.armL[0], p.armL[1], p.armL[2]);
+    J.armR.rotation.set(p.armR[0], p.armR[1], p.armR[2]);
+    J.foreL.rotation.x = p.elbowL;
+    J.foreR.rotation.x = p.elbowR;
+    J.legL.rotation.x = -p.legL;
+    J.legR.rotation.x = -p.legR;
+    J.shinL.rotation.x = p.kneeL;
+    J.shinR.rotation.x = p.kneeR;
+    J.footL.rotation.x = p.legL * 0.55 - p.kneeL * 0.55;
+    J.footR.rotation.x = p.legR * 0.55 - p.kneeR * 0.55;
+
+    // Hair lags the head like a soft spring.
+    const h = this.hairSwing;
+    const targetX = Math.min(0.07, s * 0.018) + Math.abs(cos) * 0.016 * step;
+    const targetZ = Math.max(-0.08, Math.min(0.08, this.yawRate * 0.014));
+    h.v += ((targetX - h.x) * 130 - h.v * 11) * dt;
+    h.x += h.v * dt;
+    h.w += ((targetZ - h.z) * 130 - h.w * 11) * dt;
+    h.z += h.w * dt;
+    J.hair.rotation.set(h.x * 0.5, 0, h.z * 0.6);
+
+    const q = this.squash;
+    q.v += ((1 - q.y) * 260 - q.v * 17) * dt;
+    q.y += q.v * dt;
+    this.body.scale.set(1 + (1 - q.y) * 0.55, q.y, 1 + (1 - q.y) * 0.55);
+
+    this.blinkAt -= dt;
+    if (this.blinkAt < 0) this.blinkAt = Math.random() < 0.18 ? 0.26 : 2.2 + Math.random() * 3.4;
+    if ((want === "neutral" || want === "surprise") && this.blinkAt < 0.13) want = this.blinkAt > 0.095 || this.blinkAt < 0.035 ? "half" : "blink";
+    if (want !== this.expression) this.paint(want);
+  }
+
+  /** World position between the hands, for held or offered things. */
+  headWorld(out: THREE.Vector3) {
+    return this.joints.head.localToWorld(out.set(0, 0.2, 0));
+  }
+
+  dispose() {
+    for (const m of this.materials) m.dispose();
+    this.root.removeFromParent();
+  }
+}

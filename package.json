@@ -1,0 +1,16 @@
+{
+  "name": "somewhere",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.8.0",
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @somewhere/server --filter @somewhere/web dev",
+    "build": "pnpm --filter @somewhere/web build && pnpm --filter @somewhere/server build",
+    "test": "pnpm --filter @somewhere/shared test && pnpm --filter @somewhere/scenes test && pnpm --filter @somewhere/server test",
+    "test:e2e": "pnpm --filter @somewhere/web test:e2e",
+    "lint": "pnpm -r lint"
+  }
+}

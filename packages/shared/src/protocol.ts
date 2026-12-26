@@ -1,0 +1,62 @@
+import type { AvatarSpec } from "./avatar.ts";
+import type { MoveState } from "./movement.ts";
+import type { Prop, PropKind, Refusal } from "./props.ts";
+import type { WorldOrigin, WorldPins } from "./types.ts";
+
+export const MAX_PLAYERS = 4;
+/** No 0/O, 1/I/L: codes are read aloud across a table. */
+export const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+export const cleanCode = (v: string) => [...v.toUpperCase()].filter((c) => CODE_ALPHABET.includes(c)).slice(0, 5).join("");
+
+export const EMOTE_KINDS = ["wave", "laugh", "heart", "point", "peace", "cheer", "blow"] as const;
+export type EmoteKind = (typeof EMOTE_KINDS)[number];
+
+export type PlayerInfo = { id: string; name: string; avatar: AvatarSpec; host: boolean; online: boolean; x: number; z: number; yaw: number; here: boolean };
+
+/** Where the tripod stands. Everyone renders the postcard from exactly this. */
+export type Shot = { x: number; y: number; z: number; tx: number; ty: number; tz: number; fov: number; filter: number; stamp: boolean };
+export type PhotoState = { id: string; by: string; shot: Shot; joined: string[]; countAt: number | null };
+
+export type ClientMessage =
+  | { t: "host"; name: string; avatar: AvatarSpec; place: { lat: number; lon: number; label: string }; gen: number }
+  | { t: "join"; code: string; name: string; avatar: AvatarSpec; gen: number }
+  | { t: "resume"; code: string; token: string; gen: number }
+  /** The place has loaded. A host proposes where to stand; a guest is put beside the host. */
+  | { t: "ready"; x: number; z: number; yaw: number }
+  /** Runs of identical ticks: [mx * 127, mz * 127, jog, count]. */
+  | { t: "move"; e: number; seq: number; runs: Array<[number, number, 0 | 1, number]> }
+  | { t: "emote"; kind: EmoteKind }
+  | { t: "point"; x: number; y: number; z: number }
+  | { t: "place"; ref: number; kind: PropKind; x: number; z: number; yaw: number; id?: string }
+  | { t: "remove"; ref: number; id: string }
+  | { t: "candles"; id: string; lit: boolean }
+  | { t: "together"; on: boolean }
+  | { t: "photo"; act: "plant" | "aim"; shot: Shot }
+  | { t: "photo"; act: "join" | "decline" | "count" | "cancel" }
+  | { t: "ping"; c: number }
+  | { t: "leave" };
+
+export type RoomError = "missing" | "full" | "version" | "place" | "slow" | "server" | "moved";
+
+export type ServerMessage =
+  | { t: "welcome"; you: string; token: string; code: string; origin: WorldOrigin; pins: WorldPins; spawn: { x: number; z: number; yaw: number } | null; state: MoveState | null; epoch: number; players: PlayerInfo[]; props: Prop[]; together: boolean; photo: PhotoState | null; now: number }
+  | { t: "error"; code: RoomError }
+  | { t: "joined"; player: PlayerInfo; arriving: boolean }
+  | { t: "gone"; id: string; name: string }
+  | { t: "online"; id: string; online: boolean }
+  | { t: "host"; id: string }
+  /** Stand exactly here. Moves from an older epoch are void. */
+  | { t: "warp"; epoch: number; s: MoveState; arrive: boolean }
+  | { t: "ack"; e: number; seq: number; s: MoveState }
+  | { t: "snap"; now: number; p: Array<[id: string, x: number, z: number, yaw: number, speed: number]> }
+  | { t: "emote"; id: string; kind: EmoteKind }
+  | { t: "point"; id: string; x: number; y: number; z: number }
+  | { t: "prop"; prop: Prop; ref?: number }
+  | { t: "unprop"; id: string }
+  | { t: "refused"; ref: number; reason: Refusal }
+  | { t: "candles"; id: string; lit: boolean; by: string }
+  | { t: "together"; on: boolean }
+  | { t: "photo"; photo: PhotoState | null; why?: string }
+  /** Exact positions at the click, so every postcard matches. */
+  | { t: "shutter"; photo: PhotoState; p: Array<[id: string, x: number, z: number, yaw: number, pose: EmoteKind]> }
+  | { t: "pong"; c: number; now: number };

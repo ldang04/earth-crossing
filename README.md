@@ -1,0 +1,102 @@
+# Somewhere
+
+A private walk for two to four people, through a real place on Earth.
+
+Dress a doll, search for any address, and share the room code. You explore together or apart, set out a birthday table in the street, and take home a postcard.
+
+Every world is built live from OpenStreetMap when you arrive. Streets, footprints, walls, fences, water and terrain come from map data. Where somebody recorded a building's height, floor count, roof shape or colour, that is what you see. Trees, street lamps and benches stand where they are mapped, and generated ones only fill the rest. Shops appear only where a shop is mapped.
+
+Each wall knows whether it faces the street, a neighbour it touches, the back or the side, and its windows, doors and awnings follow from that. Front doors face a street they can actually see, and no wall or fence is ever drawn across a door's way out. A colour or roof shape nobody recorded is borrowed from comparable buildings on the same side of the same street, never across a main road, railway or river. A roof colour is only borrowed between roofs of the same kind, flat or pitched. Where nothing nearby is recorded either, the street side gets one regional choice, so a row reads as a row, and a flat roof stays plaster or concrete rather than tile. Those choices are labelled defaults, not evidence. Facade details are styling, not a survey.
+
+Where OpenStreetMap is missing buildings, their outlines come from [Overture Maps](https://overturemaps.org), which includes outlines that Microsoft and Google detected in aerial and satellite imagery. Those are real footprints, but most carry no height. Where a building's height is not recorded, it is taken from measured buildings of the same kind and similar size close by, preferably on the same side of the same street and never across a main road, railway or river, but only where enough of them are measured and they agree. Only measured heights are lent this way, never estimated or borrowed ones, and a recorded floor count still wins. Failing that, a height measured offline from satellite imagery is used where it passed held-out checks; then a height borrowed from similar buildings nearby that agree, never from a tower; then a modest default. Where no source has a building, none is invented.
+
+Each building carries a record of every attribute it was drawn from, with its source, a confidence and whether it was observed, estimated, inferred or a default. Each chunk reports those counts as `evidence`.
+
+## Run it
+
+Needs Node.js 22+ and pnpm 10+. No API keys.
+
+```bash
+pnpm install
+pnpm dev
+```
+
+Open http://localhost:5173. The room server and geocoder proxy run on port 8787.
+
+## Two-window recipe
+
+1. Open http://localhost:5173. Make a doll, stay on **Host**, search for a place and pick a match.
+2. Copy the room code from the top right, or open the room menu and copy the invite link.
+3. Open a private window (a normal second tab works too). Choose **Join** and enter the code, or paste the link.
+4. The guest steps out of a portal about two metres from the host.
+5. Press `B`, choose the table, click to place it, then put the cake on top.
+6. Walk away from each other. Names at the edge of the screen show direction and distance.
+7. Come back. The table is where you left it.
+8. Stand by the cake and press `E` to blow out the candles.
+9. Press `C` to set up the camera. The other window chooses **Join photo**, then the photographer presses the shutter. Both windows get the same postcard.
+
+Good places to try: `Cortina d'Ampezzo`, `Hoi An, Vietnam`, `Grove Street, New York`, `Praça do Comércio, Lisbon`.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| `W` `A` `S` `D` or arrows | Walk |
+| `Shift` | Jog |
+| Drag, scroll | Turn and zoom the camera |
+| `V` | Eye-level view |
+| Click or `P` | Point at something |
+| `E` | Wave, or blow out and light candles |
+| `1` `2` `3` | Laugh, heart, cheer |
+| `B` | Decorate: `1`-`5` choose, `R` rotate, `Enter` place, `Delete` put away |
+| `C` | Postcard camera |
+
+Phones get a thumb stick and buttons for the same actions.
+
+## Good to know
+
+- Rooms live in the server's memory. They end when everyone leaves or the server restarts.
+- A dropped connection keeps its place for 60 seconds. If the host leaves, a guest becomes host.
+- A room holds up to 32 decorations. Tables need ground flatter than 8 degrees, so steep streets refuse them.
+- Added outlines never cross a road or another building. Doubtful detections, specks and duplicates are left out.
+- Mapped walls and fences open where a road or a mapped gate crosses them, and in front of any front door they stand across. A plot walled all round with no way in gets a gate in line with its door, at a driveway, or else nearest a road, all recorded as inferred.
+- A building mapped as separate parts is drawn from its parts. A part held up off the ground leaves the ground under it walkable.
+- Imagery heights are published offline (`apps/server/src/enrich/heights.ts`) and pinned when a room opens. Its `evaluate` step compares the Phase 1 fallback, the estimator, measured neighbours and the combination on masked measured heights, per place and with every place weighted equally; the neighbour rule is chosen on development places and judged once on fresh ones. Tiles are pinned so a late or missing tile is missing for everyone in the room. `SOMEWHERE_ENRICH=off` leaves them out. Candidate sources for the rest of the world are compared in `docs/enrichment-sources.md`.
+- Outlines are cached in `apps/server/.cache`. It is safe to delete. If Overture cannot be reached, the room uses OpenStreetMap alone.
+- Friends see the place name, never the house number you typed.
+
+## Tests
+
+```bash
+pnpm lint
+pnpm test        # geometry, placement rules, live map chunks, rooms
+pnpm test:e2e    # two real browsers in four real places; needs a network connection
+pnpm build
+
+# With `pnpm dev` running, from apps/web:
+npx tsx scripts/audit.mts "Jemaa el-Fnaa, Marrakesh"  # overlaps, and browser against server
+node scripts/cost.mjs "Jemaa el-Fnaa, Marrakesh"      # time to first walk, p50/p95 frame time, triangles; then `off` leaves out added outlines, and a site URL measures another server
+npx tsx scripts/inspect.mts "Jemaa el-Fnaa, Marrakesh" 40  # each nearby building's record and design, walls and gates
+node scripts/views.mjs views.json out/ [siteUrl]        # photographs from fixed camera positions, for before and after
+npx tsx scripts/doors.mts <alias>                       # walks out of every front door near an aliased place
+```
+
+`scripts/fixtures/views.json` names places by alias. The addresses live in `scripts/fixtures/places.local.json`, which is never committed.
+
+For development studies, start the server with `SOMEWHERE_STUDY="hide=roofShape,wallColour"` to hide recorded fields, or `records=<name>` to add reference records from `apps/server/.cache/study/<name>.json` (`{"records": {"<Overture id>": {"roofShape": "hipped"}}}`). Rooms pin the study, and production ignores it. `SOMEWHERE_SERVER_PORT` and `SOMEWHERE_WEB_PORT` run a second copy beside the first.
+
+## Layout
+
+- `packages/shared`: movement, collision, placement rules, room protocol
+- `packages/scenes`: turns map tiles into streets, buildings and planting, the same way on client and server
+- `apps/server`: geocoder proxy and authoritative rooms
+- `apps/web`: entry studio, world, decorating, postcard camera
+
+## Attribution
+
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+- Extra building outlines, and walls and fences: [Overture Maps Foundation](https://overturemaps.org) (ODbL), including Microsoft ML Buildings (ODbL) and Google Open Buildings (CC BY 4.0)
+- Building heights estimated from satellite imagery, where no map records one: [Google Open Buildings 2.5D Temporal](https://sites.research.google/gr/open-buildings/temporal/) (CC BY 4.0)
+- Vector tiles © [OpenMapTiles](https://openmaptiles.org), hosted by [OpenFreeMap](https://openfreemap.org)
+- Elevation: Mapzen / AWS Terrain Tiles (Terrarium), including SRTM, GMTED2010, ETOPO1 and 3DEP sources
+- Search: [Photon](https://photon.komoot.io) on OpenStreetMap data

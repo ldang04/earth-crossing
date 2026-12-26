@@ -1,0 +1,11 @@
+import { chromium } from "@playwright/test";
+const [q, js] = process.argv.slice(2);
+const browser = await chromium.launch({ channel: "chromium", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+await page.goto("http://localhost:5173/");
+await page.getByRole("combobox").fill(q);
+await page.locator(".matches button").first().click({ timeout: 25000 });
+await page.waitForFunction(() => window.__game?.ready && window.__game.streamer.chunks.size >= 9, null, { timeout: 60000 });
+await page.waitForTimeout(2500);
+console.log(JSON.stringify(await page.evaluate(js), null, 1));
+await browser.close();

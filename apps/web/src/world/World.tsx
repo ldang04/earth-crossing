@@ -1,0 +1,409 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { MAX_PROPS, PROP_KINDS, PROP_SPECS, type EmoteKind, type PropKind } from "@somewhere/shared";
+import { RoomClient, type Trip } from "../net/RoomClient.ts";
+import type { Profile } from "../profile.ts";
+import { Bag, Camera, Check, Close, Copy, Door, Link, Pin, Plane, Smile } from "../ui/icons.tsx";
+import { sound } from "../ui/sound.ts";
+import { Darkroom } from "../photo/Darkroom.tsx";
+import type { Postcard } from "../photo/postcard.ts";
+import { propPortraits } from "./Decor.ts";
+import type { Game, GameEvents } from "./Game.ts";
+import { WorldCanvas } from "./WorldCanvas.tsx";
+import { stick, typing } from "./input.ts";
+
+const EMOTES: Array<{ kind: EmoteKind; key: string; label: string; face: string }> = [
+  { kind: "wave", key: "E", label: "Wave", face: "👋" },
+  { kind: "laugh", key: "1", label: "Laugh", face: "😆" },
+  { kind: "heart", key: "2", label: "Heart", face: "💛" },
+  { kind: "cheer", key: "3", label: "Cheer", face: "🎉" },
+];
+
+function Veil({ label, note, onBack }: { label: string; note: string | null; onBack: () => void }) {
+  return (
+    <div className="veil" role="status">
+      <div className="veil-plane"><Plane size={96} /></div>
+      <p>{label ? `Unfolding ${label}` : "Finding your friends"}</p>
+      <small>{note ?? "Drawing real streets by hand"}</small>
+      <button type="button" className="textlink" onClick={onBack}>Go back</button>
+    </div>
+  );
+}
+
+function RoomPill({ room, onLeave, say }: { room: RoomClient; onLeave: () => void; say: (t: string) => void }) {
+  const view = useSyncExternalStore(room.subscribe, room.get);
+  const [open, setOpen] = useState(false);
+  const [sure, setSure] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [quiet, setQuiet] = useState(sound.muted);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return setSure(false);
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("pointerdown", away);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const copy = async (text: string, done: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1400);
+      say(done);
+      sound.pop();
+    } catch {
+      say(`The room code is ${view.code}`);
+    }
+  };
+  const mine = view.host === view.me;
+  return (
+    <div className="room" ref={box}>
+      <div className="pill">
+        <button type="button" className="room-name" aria-expanded={open} aria-label={`Room ${view.code}. See who is here`} onClick={() => setOpen((v) => !v)}>
+          <span>Room</span> <b data-testid="code">{view.code}</b>
+        </button>
+        <button type="button" className="room-copy" aria-label="Copy room code" onClick={() => copy(view.code, "Code copied")}>{copied ? <Check /> : <Copy />}</button>
+      </div>
+      {open && (
+        <div className="card sheet">
+          <ul className="guests">
+            {view.players.map((p) => (
+              <li key={p.id} className={p.online ? "" : "away"}>
+                <i style={{ background: ["#D54835", "#5B84B5", "#8CC7B0", "#F3C15B"][view.players.indexOf(p) % 4] }} />
+                <span>{p.name}{p.id === view.me && " (you)"}</span>
+                <small>{!p.online ? "reconnecting" : p.host ? "host" : ""}</small>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="row" onClick={() => copy(`${location.origin}${location.pathname}#join=${view.code}`, "Invite link copied")}><Link /> Copy invite link</button>
+          {mine && (
+            <label className="row switch">
+              <span>Friends can decorate</span>
+              <input type="checkbox" checked={view.together} onChange={(e) => room.send({ t: "together", on: e.target.checked })} />
+            </label>
+          )}
+          <label className="row switch">
+            <span>Little sounds</span>
+            <input type="checkbox" checked={!quiet} onChange={(e) => { sound.muted = !e.target.checked; setQuiet(sound.muted); }} />
+          </label>
+          {sure ? (
+            <div className="sure">
+              <p>{view.players.length > 1 ? "Head home? Your friends can stay." : "Head home? The room folds up behind you."}</p>
+              <button type="button" className="solid" onClick={onLeave}>Leave</button>
+              <button type="button" className="textlink" onClick={() => setSure(false)}>Stay</button>
+            </div>
+          ) : (
+            <button type="button" className="row" onClick={() => setSure(true)}><Door /> Leave</button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Stick() {
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const from = useRef<{ x: number; y: number } | null>(null);
+  const set = (x: number, y: number) => {
+    const d = Math.max(1, Math.hypot(x, y) / 44);
+    setKnob({ x: x / d, y: y / d });
+    stick.x = x / d / 44;
+    stick.y = y / d / 44;
+  };
+  useEffect(() => () => void ((stick.x = 0), (stick.y = 0)), []);
+  const end = () => {
+    from.current = null;
+    set(0, 0);
+  };
+  return (
+    <div
+      className="stick"
+      aria-hidden="true"
+      onPointerDown={(e) => {
+        const b = e.currentTarget.getBoundingClientRect();
+        from.current = { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        set(e.clientX - from.current.x, e.clientY - from.current.y);
+      }}
+      onPointerMove={(e) => from.current && set(e.clientX - from.current.x, e.clientY - from.current.y)}
+      onPointerUp={end}
+      onPointerCancel={end}
+    >
+      <i style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }} />
+    </div>
+  );
+}
+
+type Held = Parameters<GameEvents["onHeld"]>[0];
+
+function Tray({ game, held, count, allowed, onClose }: { game: Game; held: Held; count: number; allowed: boolean; onClose: () => void }) {
+  const [pictures] = useState(() => propPortraits(game.gl));
+  const pick = (kind: PropKind) => {
+    if (held?.kind === kind && !held.moving) game.drop();
+    else game.hold(kind);
+  };
+  const tip = !allowed ? "The host is decorating right now" : held ? (held.ok ? null : held.why) : count ? "Pick something, or click a decoration to move it" : "Pick something to set out";
+  return (
+    <div className="arrange">
+      {tip && <div className={`tip ${held ? "no" : ""}`} role="status">{tip}</div>}
+      <div className="card shelf">
+        <span className="tag">Birthday</span>
+        <div className="props" role="toolbar" aria-label="Decorations">
+          {PROP_KINDS.map((k, i) => (
+            <button key={k} type="button" className="prop" aria-pressed={held?.kind === k} aria-label={PROP_SPECS[k].label} title={`${PROP_SPECS[k].label} (${i + 1})`} disabled={!allowed || (count >= MAX_PROPS && !held?.moving)} onClick={() => pick(k)}>
+              <img src={pictures[k]} alt="" draggable={false} />
+            </button>
+          ))}
+        </div>
+        <div className="shelf-end">
+          <button type="button" className="rotate" disabled={!held} onClick={() => game.rotate()}><kbd>R</kbd> Rotate</button>
+          {held?.moving && <button type="button" className="textlink" onClick={() => game.putAway()}>Put away</button>}
+          <button type="button" className="solid" disabled={!held?.ok} onClick={() => game.commit()}>Place</button>
+        </div>
+        <button type="button" className="shelf-close" aria-label="Finish decorating" onClick={onClose}><Close /></button>
+      </div>
+    </div>
+  );
+}
+
+export function World({ trip, profile, onLeave }: { trip: Trip; profile: Profile; onLeave: (message?: string) => void }) {
+  const [room] = useState(() => new RoomClient(trip, profile));
+  const view = useSyncExternalStore(room.subscribe, room.get);
+  const [game, setGame] = useState<Game | null>(null);
+  const [ready, setReady] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [street, setStreet] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
+  const [emotes, setEmotes] = useState(false);
+  const [coach, setCoach] = useState(true);
+  const [mode, setMode] = useState<"walk" | "arrange" | "postcard">("walk");
+  const [card, setCard] = useState<Postcard | null>(null);
+  const [flash, setFlash] = useState(0);
+  const [passed, setPassed] = useState("");
+  const wasMine = useRef(false);
+  const [held, setHeld] = useState<Held>(null);
+  const [reach, setReach] = useState<"blow" | "light" | null>(null);
+  const developing = useRef(false);
+  const leavePhoto = useRef(() => {});
+  const gone = useRef("");
+  const mouse = useRef<{ x: number; y: number } | null>(null);
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+
+  const say = useCallback((text: string) => setToast({ text, id: Math.random() }), []);
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 3600);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  useEffect(() => {
+    // One beat of patience, so a development double mount never opens two rooms.
+    const t = window.setTimeout(() => room.start(), 0);
+    return () => {
+      window.clearTimeout(t);
+      room.leave();
+    };
+  }, [room]);
+  useEffect(() => {
+    if (view.phase === "over") onLeave(view.ending ?? undefined);
+  }, [view.phase]);
+
+  useEffect(
+    () =>
+      room.hear((m) => {
+        if (m.t === "joined" && m.arriving && m.player.id !== room.view.me) say(`${m.player.name} is here`);
+        else if (m.t === "gone") {
+          say(m.name + " went home");
+          gone.current = m.name;
+          sound.leave();
+        } else if (m.t === "host" && m.id === room.view.me) say(gone.current ? `${gone.current} went home. You’re the host now` : "You’re the host now");
+        else if (m.t === "candles" && !m.lit) sound.blow();
+        else if (m.t === "photo" && m.why) {
+          say(m.why);
+          if (!m.photo) leavePhoto.current();
+        } else if (m.t === "photo" && !m.photo && !developing.current) leavePhoto.current();
+        else if (m.t === "shutter" && m.photo.joined.includes(room.view.me)) {
+          developing.current = true;
+          setFlash(Math.random());
+        }
+      }),
+    [room],
+  );
+
+  const arrange = (on: boolean) => {
+    if (!game) return;
+    game.arrange(on);
+    setMode(on ? "arrange" : "walk");
+    setEmotes(false);
+    setCoach(false);
+    sound.tap();
+  };
+  const allowed = view.host === view.me || view.together;
+  useEffect(() => {
+    if (!allowed) game?.drop();
+  }, [allowed]);
+
+  const photo = view.photo;
+  const mine = photo?.by === view.me;
+  const joined = Boolean(photo?.joined.includes(view.me));
+  if (photo) wasMine.current = mine;
+  const plant = () => {
+    if (!game) return;
+    if (photo && !joined) return room.send({ t: "photo", act: "join" });
+    setCard(null);
+    setEmotes(false);
+    setCoach(false);
+    setMode("postcard");
+    wasMine.current = true;
+    game.startPhoto();
+    sound.tap();
+  };
+  const packUp = () => {
+    if (photo && joined && !mine) room.send({ t: "photo", act: "decline" });
+    game?.stopPhoto();
+    setCard(null);
+    setMode("walk");
+  };
+  leavePhoto.current = () => mode === "postcard" && !card && packUp();
+  // Joining a friend's picture, and leaving when it is over, follow the room.
+  useEffect(() => {
+    if (!game) return;
+    if (joined && !mine && mode !== "postcard") {
+      game.arrange(false);
+      setCard(null);
+      setMode("postcard");
+    } else if (mode === "postcard" && !card && photo && !joined) packUp();
+  }, [photo, joined]);
+  useEffect(() => () => void (card && URL.revokeObjectURL(card.url)), [card]);
+
+  const emote = (kind: EmoteKind) => {
+    game?.emote(kind);
+    setEmotes(false);
+  };
+
+  useEffect(() => {
+    if (!game || !ready) return;
+    const key = (e: KeyboardEvent) => {
+      if (typing(e.target) || e.isComposing || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      const walking = game.rig.mode === "walk" || game.rig.mode === "look";
+      if (/^(Key[WASD]|Arrow)/.test(e.code)) window.setTimeout(() => setCoach(false), 2500);
+      if (mode === "postcard") {
+        const pose = EMOTES.find((x) => x.key === e.key.toUpperCase());
+        if (e.key === "Escape") packUp();
+        else if (card) return;
+        else if (pose) game.emote(pose.kind);
+        else if (mine && (e.code === "KeyC" || (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)))) room.send({ t: "photo", act: "count" });
+        return;
+      }
+      if (e.code === "KeyC") return plant();
+      if (e.code === "KeyB") return arrange(mode !== "arrange");
+      if (mode === "arrange") {
+        const n = Number(e.key);
+        if (n >= 1 && n <= PROP_KINDS.length && allowed) game.hold(PROP_KINDS[n - 1]);
+        else if (e.code === "KeyR") game.rotate(e.shiftKey ? -1 : 1);
+        else if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) game.commit();
+        else if ((e.key === "Delete" || e.key === "Backspace") && game.held) game.putAway();
+        else if (e.key === "Escape") game.held ? game.drop() : arrange(false);
+        return;
+      }
+      if (!walking) return;
+      if (e.code === "KeyE" && game.interact()) return;
+      const hit = EMOTES.find((x) => x.key === e.key.toUpperCase());
+      if (hit) game.emote(hit.kind);
+      else if (e.code === "KeyV") game.rig.setMode(game.rig.mode === "walk" ? "look" : "walk");
+      else if (e.code === "KeyP") {
+        const at = mouse.current && game.pick(mouse.current.x, mouse.current.y);
+        if (at) game.point(at);
+        else game.pointAhead();
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [game, ready, mode, allowed, photo, card]);
+
+  if (view.phase === "over") return null;
+  return (
+    <div className="play" data-ready={ready}>
+      {room.welcome && (
+        <WorldCanvas
+          room={room}
+          avatar={profile.avatar}
+          onGame={setGame}
+          events={{
+            onReady: ({ sparse, snapped }) => {
+              setReady(true);
+              setNote(null);
+              if (sparse) say("Few buildings are mapped here, so it stays open country.");
+              else if (snapped) say("You’re on the nearest open street.");
+            },
+            onFail: (message, retry) => {
+              if (!retry) onLeave(message);
+              else setNote((n) => n ?? "The map is slow to answer. Still trying");
+            },
+            onStreet: setStreet,
+            onHeld: setHeld,
+            onReach: setReach,
+            onSay: say,
+            onPostcard: (c) => {
+              developing.current = false;
+              if (c) setCard(c);
+              else packUp();
+            },
+          }}
+          onTap={(g, x, y) => {
+            if (mode === "arrange") {
+              if (!g.held) return allowed ? g.grab(x, y) : undefined;
+              g.aim(x, y);
+              // A finger has no hover, so a tap aims and the button places.
+              if (!touch) g.commit();
+              return;
+            }
+            if (mode === "postcard") return;
+            const at = g.ready && g.pick(x, y);
+            if (at) g.point(at);
+          }}
+          onHover={(g, x, y) => {
+            mouse.current = { x, y };
+            if (mode === "arrange") g.aim(x, y);
+          }}
+        />
+      )}
+      {!ready && <Veil label={view.label} note={view.phase === "lost" ? "Reaching for the connection" : note} onBack={() => onLeave()} />}
+      {ready && (
+        <div className="hud">
+          {mode !== "postcard" && <div className="pill place"><Pin size={20} /><span>{view.label}</span>{street && !view.label.includes(street) && <small>{street}</small>}</div>}
+          {mode !== "postcard" && <RoomPill room={room} say={say} onLeave={() => onLeave()} />}
+          {view.phase === "lost" && <div className="pill lost" role="status">Reconnecting…</div>}
+          {toast && <div key={toast.id} className="toast" role="status">{toast.text}</div>}
+          {coach && !touch && <button type="button" className="coach" onClick={() => setCoach(false)}><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk <kbd>Shift</kbd> jog <span>Drag to look, click to point</span><Close /></button>}
+          {touch && mode !== "arrange" && !card && <Stick />}
+          {reach && mode === "walk" && <button type="button" className="pill reach" onClick={() => game?.interact()}><kbd>E</kbd> {reach === "blow" ? "Blow out the candles" : "Light the candles"}</button>}
+          {mode === "arrange" && game && <Tray game={game} held={held} count={view.props.size} allowed={allowed} onClose={() => arrange(false)} />}
+          {mode === "postcard" && game && <Darkroom room={room} game={game} photo={photo} mine={photo ? mine : wasMine.current} card={card} poses={touch ? EMOTES : null} onPose={emote} onClose={packUp} onAgain={plant} />}
+          {flash > 0 && <div key={flash} className="flash" />}
+          {photo && !joined && mode !== "postcard" && passed !== photo.id && (
+            <div className="pill ask" role="status">
+              <Camera size={20} /><span>{view.players.find((p) => p.id === photo.by)?.name} is taking a photo</span>
+              <button type="button" className="solid" onClick={plant}>Join photo</button>
+              <button type="button" className="textlink" onClick={() => setPassed(photo.id)}>Not now</button>
+            </div>
+          )}
+          {mode === "walk" && <div className="tools">
+            {emotes && (
+              <div className="fan" role="menu">
+                {EMOTES.map((x) => <button key={x.kind} type="button" role="menuitem" className="round" aria-label={x.label} title={`${x.label} (${x.key})`} onClick={() => emote(x.kind)}>{x.face}</button>)}
+              </div>
+            )}
+            <button type="button" className="round" aria-label="Emotes" title="Emotes (E, 1, 2, 3)" aria-expanded={emotes} onClick={() => setEmotes((v) => !v)}><Smile /></button>
+            <button type="button" className="round" aria-label="Decorate" title="Decorate (B)" onClick={() => arrange(true)}><Bag /></button>
+            <button type="button" className="round" aria-label="Postcard camera" title="Postcard camera (C)" onClick={plant}><Camera /></button>
+          </div>}
+          <p className="credits">© OpenStreetMap contributors, OpenFreeMap, OpenMapTiles, Overture Maps, Microsoft, Google Open Buildings. Terrain: Mapzen, AWS</p>
+        </div>
+      )}
+    </div>
+  );
+}

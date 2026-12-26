@@ -1,0 +1,267 @@
+[
+ {
+  "name": "hcmc-street",
+  "place": "hcmc-test",
+  "street": 5
+ },
+ {
+  "name": "hcmc-row",
+  "place": "hcmc-test",
+  "eye": [
+   -38,
+   20,
+   40
+  ],
+  "look": [
+   14,
+   2,
+   2
+  ],
+  "fov": 45
+ },
+ {
+  "name": "hcmc-aerial",
+  "place": "hcmc-test",
+  "eye": [
+   -110,
+   95,
+   150
+  ],
+  "look": [
+   20,
+   0,
+   -30
+  ],
+  "fov": 45
+ },
+ {
+  "name": "bogota-street",
+  "place": "bogota-old",
+  "street": 5
+ },
+ {
+  "name": "bogota-aerial",
+  "place": "bogota-old",
+  "eye": [
+   -110,
+   95,
+   150
+  ],
+  "look": [
+   0,
+   3,
+   0
+  ],
+  "fov": 45
+ },
+ {
+  "name": "marrakesh-street",
+  "place": "marrakesh-medina",
+  "street": 5
+ },
+ {
+  "name": "marrakesh-aerial",
+  "place": "marrakesh-medina",
+  "eye": [
+   -110,
+   95,
+   150
+  ],
+  "look": [
+   0,
+   3,
+   0
+  ],
+  "fov": 45
+ },
+ {
+  "name": "nyc-street",
+  "place": "nyc-control",
+  "street": 6
+ },
+ {
+  "name": "nyc-aerial",
+  "place": "nyc-control",
+  "eye": [
+   -110,
+   95,
+   150
+  ],
+  "look": [
+   0,
+   5,
+   0
+  ],
+  "fov": 45
+ },
+ {
+  "name": "jakarta-street",
+  "place": "unseen-jakarta",
+  "street": 5
+ },
+ {
+  "name": "jakarta-aerial",
+  "place": "unseen-jakarta",
+  "eye": [
+   -110,
+   95,
+   150
+  ],
+  "look": [
+   0,
+   3,
+   0
+  ],
+  "fov": 45
+ },
+ {
+  "name": "antigua-street",
+  "place": "unseen-antigua",
+  "street": 4
+ },
+ {
+  "name": "antigua-aerial",
+  "place": "unseen-antigua",
+  "eye": [
+   -110,
+   95,
+   150
+  ],
+  "look": [
+   0,
+   3,
+   0
+  ],
+  "fov": 45
+ },
+ {
+  "name": "kl-street",
+  "place": "unseen-kl-lowrise",
+  "street": 5
+ },
+ {
+  "name": "kl-aerial",
+  "place": "unseen-kl-lowrise",
+  "eye": [
+   -160,
+   140,
+   220
+  ],
+  "look": [
+   0,
+   10,
+   0
+  ],
+  "fov": 45
+ },
+ {
+  "name": "swakop-street",
+  "place": "unseen-sparse",
+  "street": 4
+ },
+ {
+  "name": "swakop-aerial",
+  "place": "unseen-sparse",
+  "eye": [
+   -110,
+   95,
+   150
+  ],
+  "look": [
+   0,
+   3,
+   0
+  ],
+  "fov": 45
+ },
+ {
+  "name": "nairobi-street",
+  "place": "unseen-nairobi",
+  "street": 5
+ },
+ {
+  "name": "nairobi-aerial",
+  "place": "unseen-nairobi",
+  "eye": [
+   -110,
+   95,
+   150
+  ],
+  "look": [
+   0,
+   3,
+   0
+  ],
+  "fov": 45
+ },
+ {
+  "name": "dhaka-street",
+  "place": "unseen-dhaka",
+  "street": 6
+ },
+ {
+  "name": "dhaka-aerial",
+  "place": "unseen-dhaka",
+  "eye": [
+   -110,
+   95,
+   150
+  ],
+  "look": [
+   0,
+   5,
+   0
+  ],
+  "fov": 45
+ },
+ {
+  "name": "lima-street",
+  "place": "unseen-lima",
+  "street": 4
+ },
+ {
+  "name": "lima-aerial",
+  "place": "unseen-lima",
+  "eye": [
+   -110,
+   95,
+   150
+  ],
+  "look": [
+   0,
+   3,
+   0
+  ],
+  "fov": 45
+ },
+ {
+  "name": "nyc-street2",
+  "place": "nyc-control",
+  "eye": [
+   11.09,
+   1.7,
+   -8.08
+  ],
+  "look": [
+   -6.3,
+   3,
+   4.6
+  ],
+  "fov": 60
+ },
+ {
+  "name": "bogota-street2",
+  "place": "bogota-old",
+  "eye": [
+   0.27,
+   1.7,
+   0.05
+  ],
+  "look": [
+   30.27,
+   3,
+   0.05
+  ],
+  "fov": 60
+ }
+]
