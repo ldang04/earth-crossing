@@ -12,8 +12,12 @@ import { currentStudy, studyRecords } from "./enrich/study.ts";
 const CATALOG = "https://stac.overturemaps.org/catalog.json";
 const STORE = "https://overturemaps-extras-us-west-2.s3.amazonaws.com/tiles";
 const CACHE = fileURLToPath(new URL("../.cache/footprints", import.meta.url));
-/** How long an arrival waits for a tile nobody has fetched before. */
-const PATIENCE = 6000;
+/**
+ * How long a room waits for a tile nobody has fetched before. Past this the room goes on without it for good, which
+ * redraws whole streets: mapped trees and lamps vanish and invented ones take their place. So it is set well beyond a
+ * slow answer (three tries of a stalled read), and only a source that is really down ever reaches it.
+ */
+export const PATIENCE = 25_000;
 const MAX_TILES = 600;
 /** Bump a layer's number when its packed format changes. */
 const PACK: Record<Layer, number> = { buildings: 2, boundaries: 3 };
@@ -232,8 +236,8 @@ function verdict(world: World, layer: Served, x: number, y: number): Promise<Buf
   let tile = world.tiles.get(key);
   if (!tile) {
     const job = layer === "heights" ? (world.enrich ? heightsTile(world.enrich, x, y) : Promise.resolve(null)) : packed(world.release, layer, x, y);
-    tile = within(job, PATIENCE).catch(() => {
-      console.warn(`extra ${layer} unavailable for one tile, going on without`);
+    tile = within(job, PATIENCE).catch((e: Error) => {
+      console.warn(`DEGRADED ROOM: ${layer} missing for one tile (${e.message}); everyone in it goes on without`);
       return null;
     });
     world.tiles.set(key, tile);
@@ -250,7 +254,7 @@ export function admit(release: Release, enrich: string | null, study: string | n
 /** The room's ticket for extra footprints, and the enrichment version it will use for as long as it lasts. */
 export async function openWorld(lat: number, lon: number): Promise<{ footprints: string | null; enrich: string | null; study?: string }> {
   try {
-    const release = await within(current(), 4000);
+    const release = await within(current(), 10_000);
     const enrich = await availableEnrich(release.id);
     const study = currentStudy();
     const ticket = admit(release, enrich, study);

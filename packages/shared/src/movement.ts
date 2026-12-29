@@ -35,7 +35,7 @@ export function stepMovement(
   } else {
     const tryMove = (nx: number, nz: number) => {
       const r = world.resolve(nx, nz, PLAYER_RADIUS, extra);
-      if (!world.hasAt(r.x, r.z) || world.inWater(r.x, r.z)) return false;
+      if (!world.hasAt(r.x, r.z) || world.inWater(r.x, r.z) || world.ledge(state.x, state.z, r.x, r.z)) return false;
       state.x = r.x;
       state.z = r.z;
       return true;

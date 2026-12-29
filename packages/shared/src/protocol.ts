@@ -1,3 +1,4 @@
+import type { Arrival } from "./destinations/destinations.ts";
 import type { AvatarSpec } from "./avatar.ts";
 import type { MoveState } from "./movement.ts";
 import type { Prop, PropKind, Refusal } from "./props.ts";
@@ -18,7 +19,7 @@ export type Shot = { x: number; y: number; z: number; tx: number; ty: number; tz
 export type PhotoState = { id: string; by: string; shot: Shot; joined: string[]; countAt: number | null };
 
 export type ClientMessage =
-  | { t: "host"; name: string; avatar: AvatarSpec; place: { lat: number; lon: number; label: string }; gen: number }
+  | { t: "host"; name: string; avatar: AvatarSpec; place: { lat: number; lon: number; label: string }; destination?: string; gen: number }
   | { t: "join"; code: string; name: string; avatar: AvatarSpec; gen: number }
   | { t: "resume"; code: string; token: string; gen: number }
   /** The place has loaded. A host proposes where to stand; a guest is put beside the host. */
@@ -31,15 +32,18 @@ export type ClientMessage =
   | { t: "remove"; ref: number; id: string }
   | { t: "candles"; id: string; lit: boolean }
   | { t: "together"; on: boolean }
+  | { t: "night"; on: boolean }
   | { t: "photo"; act: "plant" | "aim"; shot: Shot }
-  | { t: "photo"; act: "join" | "decline" | "count" | "cancel" }
+  /** The view at the click itself, which is the one the picture is taken from. */
+  | { t: "photo"; act: "count"; shot?: Shot }
+  | { t: "photo"; act: "join" | "decline" | "cancel" }
   | { t: "ping"; c: number }
   | { t: "leave" };
 
 export type RoomError = "missing" | "full" | "version" | "place" | "slow" | "server" | "moved";
 
 export type ServerMessage =
-  | { t: "welcome"; you: string; token: string; code: string; origin: WorldOrigin; pins: WorldPins; spawn: { x: number; z: number; yaw: number } | null; state: MoveState | null; epoch: number; players: PlayerInfo[]; props: Prop[]; together: boolean; photo: PhotoState | null; now: number }
+  | { t: "welcome"; you: string; token: string; code: string; origin: WorldOrigin; pins: WorldPins; spawn: { x: number; z: number; yaw: number } | null; arrival: Arrival | null; state: MoveState | null; epoch: number; players: PlayerInfo[]; props: Prop[]; together: boolean; night: boolean; photo: PhotoState | null; now: number }
   | { t: "error"; code: RoomError }
   | { t: "joined"; player: PlayerInfo; arriving: boolean }
   | { t: "gone"; id: string; name: string }
@@ -56,7 +60,9 @@ export type ServerMessage =
   | { t: "refused"; ref: number; reason: Refusal }
   | { t: "candles"; id: string; lit: boolean; by: string }
   | { t: "together"; on: boolean }
+  /** Night falls, or morning comes, for everyone at once. */
+  | { t: "night"; on: boolean; by: string }
   | { t: "photo"; photo: PhotoState | null; why?: string }
-  /** Exact positions at the click, so every postcard matches. */
-  | { t: "shutter"; photo: PhotoState; p: Array<[id: string, x: number, z: number, yaw: number, pose: EmoteKind]> }
+  /** Exactly how everyone stood when the picture was taken, so every postcard matches. A pose is there only if they chose one. */
+  | { t: "shutter"; now: number; photo: PhotoState; p: Array<[id: string, x: number, z: number, yaw: number, pose: EmoteKind | null, speed: number]> }
   | { t: "pong"; c: number; now: number };

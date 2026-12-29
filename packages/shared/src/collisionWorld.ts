@@ -10,7 +10,13 @@ type Indexed = {
   payload: CollisionPayload;
   buildings: Map<number, BuildingCollider[]>;
   circles: Map<number, number[]>;
+  /** Offsets into the payload's decks. */
+  decks: Map<number, number[]>;
 };
+
+const DECK = 7;
+/** The most a walker steps up or down at the edge of a raised level. */
+const STEP = 0.6;
 
 function segmentDistance(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
   const dx = bx - ax;
@@ -18,6 +24,17 @@ function segmentDistance(x: number, z: number, ax: number, az: number, bx: numbe
   const l2 = dx * dx + dz * dz;
   const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
   return span(x - ax - dx * t, z - az - dz * t);
+}
+
+/** The height of one sloping strip above a point, or null beyond its edges. */
+function over(d: Float32Array, i: number, x: number, z: number): number | null {
+  const dx = d[i + 2] - d[i];
+  const dz = d[i + 3] - d[i + 1];
+  const l2 = dx * dx + dz * dz;
+  const t = ((x - d[i]) * dx + (z - d[i + 1]) * dz) / l2;
+  if (t < 0 || t > 1) return null;
+  if (Math.abs((x - d[i]) * dz - (z - d[i + 1]) * dx) > d[i + 4] * Math.sqrt(l2)) return null;
+  return d[i + 5] + (d[i + 6] - d[i + 5]) * t;
 }
 
 /** Chunked, grid-indexed collision. The browser and the room server run this same class. */
@@ -60,7 +77,20 @@ export class CollisionWorld {
       if (list) list.push(...c);
       else circles.set(key, c);
     }
-    this.chunks.set(chunkKey(payload.cx, payload.cz), { payload, buildings, circles });
+    const decks = new Map<number, number[]>();
+    const d = payload.decks;
+    for (let i = 0; i < d.length; i += DECK) {
+      const r = d[i + 4];
+      for (let ix = Math.floor((Math.min(d[i], d[i + 2]) - r) / CELL); ix <= Math.floor((Math.max(d[i], d[i + 2]) + r) / CELL); ix++) {
+        for (let iz = Math.floor((Math.min(d[i + 1], d[i + 3]) - r) / CELL); iz <= Math.floor((Math.max(d[i + 1], d[i + 3]) + r) / CELL); iz++) {
+          const key = cellKey(ix, iz);
+          const list = decks.get(key);
+          if (list) list.push(i);
+          else decks.set(key, [i]);
+        }
+      }
+    }
+    this.chunks.set(chunkKey(payload.cx, payload.cz), { payload, buildings, circles, decks });
   }
 
   private *around(x: number, z: number): Generator<Indexed> {
@@ -97,9 +127,48 @@ export class CollisionWorld {
     const gx = (x - cx * CHUNK_SIZE) / GROUND_STEP;
     const gz = (z - cz * CHUNK_SIZE) / GROUND_STEP;
     const ground = sampleHeightGrid(chunk.payload.heights, GROUND_SEGS + 1, gx, gz);
+    const deck = chunk.decks.size > 0 ? this.deckAt(x, z) : null;
+    const floor = deck === null ? ground : Math.max(ground, deck);
     const water = chunk.payload.waterHeights;
-    if (!water || !this.onBridge(x, z)) return ground;
-    return Math.max(ground, sampleHeightGrid(water, GROUND_SEGS + 1, gx, gz) + 0.4);
+    if (!water || !this.onBridge(x, z)) return floor;
+    return Math.max(floor, sampleHeightGrid(water, GROUND_SEGS + 1, gx, gz) + 0.4);
+  }
+
+  /** The highest raised level over a point, if there is one. */
+  deckAt(x: number, z: number): number | null {
+    const chunk = this.chunks.get(chunkKey(chunkCoord(x), chunkCoord(z)));
+    if (!chunk || chunk.decks.size === 0) return null;
+    let best: number | null = null;
+    for (const i of chunk.decks.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
+      const y = over(chunk.payload.decks, i, x, z);
+      if (y !== null && (best === null || y > best)) best = y;
+    }
+    return best;
+  }
+
+  /** The underside of the lowest roof over a point, if a walk is covered there. */
+  coverAt(x: number, z: number): number | null {
+    const c = this.chunks.get(chunkKey(chunkCoord(x), chunkCoord(z)))?.payload.covers;
+    if (!c) return null;
+    let best: number | null = null;
+    for (let i = 0; i < c.length; i += DECK) {
+      const y = over(c, i, x, z);
+      if (y !== null && (best === null || y < best)) best = y;
+    }
+    return best;
+  }
+
+  /** Whether a step from one spot to another would climb or drop off a ledge, or go over a cliff. */
+  ledge(fromX: number, fromZ: number, toX: number, toZ: number): boolean {
+    const chunk = this.chunks.get(chunkKey(chunkCoord(toX), chunkCoord(toZ)));
+    if (!chunk || (chunk.decks.size === 0 && chunk.payload.maxSlope === 0)) return false;
+    const raised = this.deckAt(fromX, fromZ) !== null || this.deckAt(toX, toZ) !== null;
+    if (raised) return Math.abs(this.height(toX, toZ) - this.height(fromX, fromZ)) > STEP;
+    const max = chunk.payload.maxSlope;
+    if (max === 0) return false;
+    // Anyone who somehow stands on a face may always walk toward gentler ground.
+    const there = this.slope(toX, toZ, 1);
+    return there > max && there >= this.slope(fromX, fromZ, 1);
   }
 
   /** Steepest rise per metre around a point. */

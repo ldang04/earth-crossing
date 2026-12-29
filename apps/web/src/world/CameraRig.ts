@@ -13,6 +13,9 @@ const LENSES: Record<CameraMode, Lens> = {
   postcard: { fov: 28, pitch: 11, distance: 9.6, height: 1.1 },
 };
 
+/** How far a low lens tips back to take in something tall. */
+const LOOK_UP = -38;
+
 const rad = THREE.MathUtils.degToRad;
 
 /** Critically damped spring: no overshoot, no abrupt starts, frame-rate independent. */
@@ -48,9 +51,15 @@ export class CameraRig {
   readonly focus = new THREE.Vector3();
   private time = 0;
   dragging = false;
+  /** Clamped on its tripod: hands move nothing until it is let go. */
+  still = false;
   /** How much wider than designed the lens opens: a tall phone screen still needs to see both sides of the street. */
   widen = 1;
   private room = 1;
+  /** How far the lens is ducking under a low roof. */
+  private duck = 0;
+  /** An authored first view, held until the visitor picks another lens. */
+  private view: Partial<Lens> | null = null;
 
   snapTo(x: number, y: number, z: number, yaw: number) {
     Object.assign(this.s.x, { x, v: 0 });
@@ -59,8 +68,16 @@ export class CameraRig {
     this.yaw = yaw;
     this.s.yaw.x = yaw;
   }
+  /** Open on a composed view: eye level behind the visitor, facing what they came to see. */
+  open(yaw: number, view: { pitch: number; fov: number; height: number }) {
+    this.setMode("look");
+    this.view = view;
+    this.yaw = yaw;
+    this.s.yaw.x = yaw;
+  }
   setMode(mode: CameraMode) {
     if (mode === this.mode) return;
+    this.view = null;
     const slow = mode === "walk" && this.mode === "arrive" ? 1.25 : 0.46;
     for (const k of ["fov", "pitch", "distance", "height"] as const) this.s[k].time = slow;
     this.mode = mode;
@@ -69,18 +86,21 @@ export class CameraRig {
     this.pan = { x: 0, y: 0 };
   }
   orbit(dx: number, dy: number) {
+    if (this.still) return;
     this.yaw += dx * 0.0052;
     this.spin = dx * 0.0052 * 60;
-    const lens = LENSES[this.mode];
-    this.pitchOffset = THREE.MathUtils.clamp(this.pitchOffset + dy * 0.16, (this.mode === "postcard" ? 2 : 7) - lens.pitch, 66 - lens.pitch);
+    const lens = this.lens;
+    this.pitchOffset = THREE.MathUtils.clamp(this.pitchOffset + dy * 0.16, (this.mode === "look" || this.mode === "postcard" ? LOOK_UP : 7) - lens.pitch, 66 - lens.pitch);
   }
   /** Postcard framing: the picture follows the hand. */
   slide(dx: number, dy: number) {
+    if (this.still) return;
     const k = (this.distance * Math.tan(rad(this.s.fov.x / 2)) * 2) / window.innerHeight;
     this.pan.x = THREE.MathUtils.clamp(this.pan.x - dx * k, -6, 6);
     this.pan.y = THREE.MathUtils.clamp(this.pan.y + dy * k, -1.2, 5);
   }
   dolly(k: number) {
+    if (this.still) return;
     // Leaning all the way in drops to eye level; leaning back out returns to the high view.
     if (this.mode === "walk" && k < 1 && this.zoom <= 0.381) return this.setMode("look");
     if (this.mode === "look" && k > 1 && this.zoom >= 2.39) return this.setMode("walk");
@@ -104,8 +124,8 @@ export class CameraRig {
   get high() {
     return this.s.pitch.x > 21;
   }
-  get lens() {
-    return LENSES[this.mode];
+  get lens(): Lens {
+    return this.view ? { ...LENSES[this.mode], ...this.view } : LENSES[this.mode];
   }
 
   private openDistance(world: CollisionWorld, yaw: number, pitch: number, max: number) {
@@ -120,9 +140,21 @@ export class CameraRig {
     return max;
   }
 
+  /** The highest the lens can sit, `flat` metres back, and still see the walker beneath every beam between. */
+  private headroom(world: CollisionWorld, yaw: number, flat: number) {
+    let most = Infinity;
+    for (let d = 0.4; d < flat + 0.4; d += 0.4) {
+      const at = Math.min(d, flat);
+      const lid = world.coverAt(this.focus.x - Math.sin(yaw) * at, this.focus.z - Math.cos(yaw) * at);
+      // Someone standing well above a roof is not under it.
+      if (lid !== null && this.focus.y - lid < 1.2) most = Math.min(most, this.focus.y + ((lid - 0.2 - this.focus.y) * flat) / at);
+    }
+    return most;
+  }
+
   update(dt: number, camera: THREE.PerspectiveCamera, x: number, y: number, z: number, vx: number, vz: number, world: CollisionWorld) {
     this.time += dt;
-    const lens = LENSES[this.mode];
+    const lens = this.lens;
     if (!this.dragging) {
       this.yaw += this.spin * dt;
       this.spin *= Math.exp(-dt / 0.16);
@@ -140,7 +172,9 @@ export class CameraRig {
     const jog = Math.max(0, speed - 2) * (this.mode === "walk" ? 1 : 0);
     const fov = this.s.fov.to(THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(rad((lens.fov + jog * 1.6) / 2)) * this.widen)), dt);
     const pitchTarget = lens.pitch + this.pitchOffset + (this.mode === "walk" ? (this.zoom - 1) * 9 : 0);
-    const pitch = rad(this.s.pitch.to(THREE.MathUtils.clamp(pitchTarget, 1, 72), dt));
+    const tilt = this.s.pitch.to(THREE.MathUtils.clamp(pitchTarget, LOOK_UP, 72), dt);
+    // Below this the lens stops sinking behind the walker and tips back instead.
+    const pitch = rad(Math.max(tilt, 3));
     const distance = this.s.distance.to(lens.distance * this.zoom + jog * 0.35, dt);
     const height = this.s.height.to(lens.height, dt);
     const yaw = this.s.yaw.to(this.yaw, dt);
@@ -159,12 +193,16 @@ export class CameraRig {
     const reach = distance * this.room;
     const flat = Math.cos(pitch) * reach;
     camera.position.set(this.focus.x - Math.sin(yaw) * flat, lookY + Math.sin(pitch) * reach, this.focus.z - Math.cos(yaw) * flat);
+    const over = low > 0 ? Math.max(0, camera.position.y - this.headroom(world, yaw, flat)) * low : 0;
+    this.duck += (over - this.duck) * (1 - Math.exp(-dt / (over > this.duck ? 0.06 : 0.35)));
+    camera.position.y -= this.duck;
     // Never dip under a hillside behind the lens.
     if (world.hasAt(camera.position.x, camera.position.z)) {
       const floor = world.height(camera.position.x, camera.position.z) + 0.45;
       if (camera.position.y < floor) camera.position.y = floor;
     }
     camera.lookAt(this.focus);
+    if (tilt < 3) camera.rotateX(rad(3 - tilt));
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;
       camera.updateProjectionMatrix();

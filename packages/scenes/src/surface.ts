@@ -10,6 +10,10 @@ export const KIND = {
   trim: 3,
   slate: 4,
   metal: 5,
+  masonry: 6,
+  rock: 7,
+  bronze: 8,
+  marble: 9,
   sidewalk: 10,
   curb: 11,
   asphalt: 12,
@@ -19,6 +23,7 @@ export const KIND = {
   bank: 16,
   cobble: 17,
   timber: 18,
+  lacquer: 19,
   water: 20,
 } as const;
 

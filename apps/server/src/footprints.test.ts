@@ -1,8 +1,8 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import type http from "node:http";
 import { gzipSync } from "node:zlib";
-import { afterAll, describe, expect, it } from "vitest";
-import { admit, closeWorld, serveFootprints, type Release } from "./footprints.ts";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { PATIENCE, admit, closeWorld, serveFootprints, type Release } from "./footprints.ts";
 import { ENRICH_ROOT } from "./enrich/store.ts";
 import { currentStudy } from "./enrich/study.ts";
 
@@ -42,6 +42,42 @@ describe("pinned enrichment", () => {
   it("serves nothing to a room that opened without enrichment", async () => {
     const room = admit(release, null);
     expect(await status(room, 11, 20)).toBe(204);
+    closeWorld(room);
+  });
+});
+
+describe("a slow source", () => {
+  // The Quito fault: two boundary tiles arrived after six seconds, and the room lost its mapped trees and lamps for good.
+  const boundaries = async (ticket: string, x: number) => {
+    let code = 0;
+    const res = { writeHead: (c: number) => ((code = c), { end: () => {} }) } as unknown as http.ServerResponse;
+    await serveFootprints(`/api/footprints/${ticket}/boundaries/${x}/20`, res);
+    return code;
+  };
+  const slow = (ms: number, id: string) => ({ id, base: { tile: () => new Promise((ok) => setTimeout(() => ok(null), ms)) } }) as unknown as Release;
+  const ids = [`slow-${process.pid}`, `down-${process.pid}`];
+  afterAll(() => Promise.all(ids.map((id) => rm(new URL(`../.cache/footprints/${id}-v3`, import.meta.url), { recursive: true, force: true }))));
+
+  it("is waited for, and everyone gets the tile", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const room = admit(slow(9000, ids[0]), null);
+    const [first, friend] = [boundaries(room, 40), boundaries(room, 40)];
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(1));
+    await vi.advanceTimersByTimeAsync(9000);
+    vi.useRealTimers();
+    expect(await Promise.all([first, friend])).toEqual([200, 200]);
+    closeWorld(room);
+  });
+
+  it("that never answers is ruled out once, for everyone, for the whole visit", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const room = admit(slow(PATIENCE * 4, ids[1]), null);
+    const first = boundaries(room, 44);
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(1));
+    await vi.advanceTimersByTimeAsync(PATIENCE);
+    vi.useRealTimers();
+    expect(await first).toBe(204);
+    expect(await boundaries(room, 44)).toBe(204);
     closeWorld(room);
   });
 });

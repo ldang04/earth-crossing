@@ -32,6 +32,11 @@ export function planFurniture(ctx: ChunkContext, place: PlacementAccum | null): 
   };
   const claim = (x: number, z: number, r: number) => taken.insert(x - r, z - r, x + r, z + r, [x, z, r]);
   const wet = (x: number, z: number) => ctx.waterColliders.length > 0 && ctx.ground.waterAt(x, z) > ground.at(x, z) - 0.05;
+  /** Bare rock faces, where a record says how steep the country gets. */
+  const sheer = (x: number, z: number) => {
+    const max = ctx.site?.landscape?.maxSlope;
+    return max !== undefined && span(ground.at(x + 4, z) - ground.at(x - 4, z), ground.at(x, z + 4) - ground.at(x, z - 4)) / 8 > max * 0.8;
+  };
   const solid = (x: number, z: number, r: number) => circles.push(x, z, r);
 
   const pickTree = (rng: Rng): TreeKind => {
@@ -66,8 +71,9 @@ export function planFurniture(ctx: ChunkContext, place: PlacementAccum | null): 
     return false;
   };
 
-  const tree = (rng: Rng, x: number, z: number, kind: TreeKind, size: number) => {
-    const c: RGB = kind === "blossom" ? hexToRgb(rng.pick(["#F2A9BF", "#F6C1CE", "#EE98B4"])) : kind === "conifer" ? hexToRgb(rng.pick(["#4F8A52", "#5A9655", "#468056"])) : kind === "cypress" ? hexToRgb("#5F9150") : rng.pick(leaves);
+  const tree = (rng: Rng, x: number, z: number, kind: TreeKind, size: number, leaf?: string[]) => {
+    if (ctx.site?.keepsOut("trees", x, z)) return;
+    const c: RGB = leaf ? hexToRgb(rng.pick(leaf)) : kind === "blossom" ? hexToRgb(rng.pick(["#F2A9BF", "#F6C1CE", "#EE98B4"])) : kind === "conifer" ? hexToRgb(rng.pick(["#4F8A52", "#5A9655", "#468056"])) : kind === "cypress" ? hexToRgb("#5F9150") : rng.pick(leaves);
     place?.add(`tree_${kind}`, { x, y: ground.at(x, z) - 0.05, z, yaw: rng.range(0, 6.28), s: size, sy: rng.range(0.9, 1.12), c: shade(c, rng.range(0.9, 1.1)), phase: rng.next() });
     solid(x, z, 0.17 * size);
   };
@@ -213,6 +219,25 @@ export function planFurniture(ctx: ChunkContext, place: PlacementAccum | null): 
 
   // Woods, parks, gardens and leftover ground, walked on a fixed lattice.
   const step = 5.2;
+  if (ctx.site?.placed.some((p) => p.record.forests)) {
+    const close = 3.7;
+    for (let iz = Math.floor(bounds.minZ / close); iz * close < bounds.minZ + CHUNK_SIZE; iz++) {
+      for (let ix = Math.floor(bounds.minX / close); ix * close < bounds.minX + CHUNK_SIZE; ix++) {
+        const rng = new Rng(hash32(ix, iz, 79));
+        const x = (ix + rng.range(0.05, 0.95)) * close;
+        const z = (iz + rng.range(0.05, 0.95)) * close;
+        const wood = ctx.inChunk(x, z) ? ctx.site.forestAt(x, z) : null;
+        if (!wood || ctx.site.keepsOut("trees", x, z) || ctx.roadIndex.edgeDistance(x, z, 4).d < 0.9 || wet(x, z) || sheer(x, z)) continue;
+        let t = rng.next();
+        const kind = (wood.trees.find(([, share]) => (t -= share) <= 0) ?? wood.trees[0])[0];
+        if (rng.chance(0.2)) shrub(rng, x, ground.at(x, z), z);
+        else if (free(x, z, 1.5) && !ctx.blocked(x, z, 1.8)) {
+          tree(rng, x, z, kind, rng.range(1.05, 1.75), wood.leaf);
+          claim(x, z, 1.1);
+        }
+      }
+    }
+  }
   let woodCells = 0;
   for (let i = 1; i < ctx.groundTex.length; i += 64) if (ctx.groundTex[i] > 128) woodCells++;
   const woodShare = woodCells / (ctx.groundTex.length / 64);
@@ -226,7 +251,7 @@ export function planFurniture(ctx: ChunkContext, place: PlacementAccum | null): 
       const [lawn, wood, sand, paved] = ctx.landAt(x, z);
       const y = ground.at(x, z);
       const road = ctx.roadIndex.edgeDistance(x, z, 4);
-      if (road.d < 0.7 || wet(x, z)) continue;
+      if (road.d < 0.7 || wet(x, z) || ctx.site?.keepsOut("plants", x, z) || ctx.site?.forestAt(x, z) || sheer(x, z)) continue;
       const roll = rng.next();
       if (wood > 0.5) {
         const kind = region.trees[0][0] === "conifer" || rng.chance(0.25) ? (rng.chance(0.8) ? "conifer" : "broad") : pickTree(rng);
@@ -242,7 +267,7 @@ export function planFurniture(ctx: ChunkContext, place: PlacementAccum | null): 
           tree(rng, x, z, pickTree(rng), rng.range(0.85, 1.25));
           claim(x, z, 1.7);
         } else if (roll < 0.27) shrub(rng, x, y, z);
-        else if (roll < 0.38 && free(x, z, 0.9) && !ctx.blocked(x, z, 0.8)) {
+        else if (roll < 0.38 && free(x, z, 0.9) && !ctx.blocked(x, z, 0.8) && !ctx.site?.keepsOut("trees", x, z)) {
           place?.add("flowerBed", { x, y, z, yaw: rng.range(0, 6), s: rng.range(0.8, 1.3), c: hexToRgb(rng.pick(["#E8628F", "#F0B441", "#F6EFE2", "#D86FB0", "#E9785A", "#9A86D6"])), phase: rng.next() });
         } else if (roll < 0.86) place?.add("grass", { x, y, z, yaw: rng.range(0, 6), s: rng.range(0.7, 1.3), c: shade(hexToRgb(region.lawn), rng.range(0.88, 1.1)), phase: rng.next() });
         continue;
@@ -291,19 +316,19 @@ export function planFurniture(ctx: ChunkContext, place: PlacementAccum | null): 
         const rng = new Rng(hash32(ix, iz, 78));
         const x = (ix + rng.next()) * fine;
         const z = (iz + rng.next()) * fine;
-        if (!ctx.inChunk(x, z)) continue;
+        if (!ctx.inChunk(x, z) || sheer(x, z)) continue;
         const [lawn, wood, sand, paved] = ctx.landAt(x, z);
         const roll = rng.next();
         if (roll > (sand > 0.5 ? 0.12 : paved > 0.5 ? 0.05 : wood > 0.5 ? 0.35 : 0.8) || ctx.roadIndex.edgeDistance(x, z, 3).d < 0.4 || wet(x, z) || ctx.blocked(x, z, 0.2)) continue;
         const y = ground.at(x, z);
-        if (paved < 0.5 && sand < 0.5 && rng.chance(lawn > 0.3 ? 0.4 : 0.24)) place.add("flowers", { x, y, z, yaw: rng.range(0, 6), s: rng.range(0.8, 1.4), c: hexToRgb(rng.pick(["#F7F1E4", "#F3C54E", "#EE8FAE", "#B79BE0", "#F7F1E4"])), phase: rng.next() });
+        if (!ctx.site?.keepsOut("trees", x, z) && paved < 0.5 && sand < 0.5 && !ctx.site?.forestAt(x, z) && rng.chance(lawn > 0.3 ? 0.4 : 0.24)) place.add("flowers", { x, y, z, yaw: rng.range(0, 6), s: rng.range(0.8, 1.4), c: hexToRgb(rng.pick(["#F7F1E4", "#F3C54E", "#EE8FAE", "#B79BE0", "#F7F1E4"])), phase: rng.next() });
         else place.add("grass", { x, y, z, yaw: rng.range(0, 6), s: rng.range(0.9, 1.7), c: shade(hexToRgb(sand > 0.5 ? region.dry : region.lawn), rng.range(0.82, 1.05)), phase: rng.next() });
       }
     }
   }
 
   function shrub(rng: Rng, x: number, y: number, z: number) {
-    if (!free(x, z, 0.6) || ctx.blocked(x, z, 0.5)) return;
+    if (!free(x, z, 0.6) || ctx.blocked(x, z, 0.5) || ctx.site?.keepsOut("trees", x, z)) return;
     place?.add("shrub", { x, y, z, yaw: rng.range(0, 6), s: rng.range(0.75, 1.35), c: shade(rng.pick(leaves), rng.range(0.85, 1.05)), phase: rng.next() });
   }
 

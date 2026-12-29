@@ -51,7 +51,7 @@ function normalizePhoton(feature: PhotonFeature, index: number): PlaceHit | null
     lat,
     lon,
     kind: p.type || "place",
-    short: [p.name || p.street || p.city || "Somewhere", p.city && p.city !== p.name ? p.city : p.country].filter(Boolean).join(", "),
+    short: [p.name || p.street || p.city || "Planet Crossing", p.city && p.city !== p.name ? p.city : p.country].filter(Boolean).join(", "),
   };
 }
 
@@ -66,7 +66,7 @@ async function geocode(query: string): Promise<PlaceHit[]> {
         lat: coords.lat,
         lon: coords.lon,
         kind: "coordinate",
-        short: "Somewhere",
+        short: "Planet Crossing",
       },
     ];
   }
@@ -143,7 +143,7 @@ async function searchNominatim(query: string): Promise<PlaceHit[]> {
         lat,
         lon,
         kind: item.type || "place",
-        short: /^\d+\w?$/.test(label) ? "Somewhere" : label,
+        short: /^\d+\w?$/.test(label) ? "Planet Crossing" : label,
       },
     ];
   });
@@ -188,5 +188,5 @@ const server = http.createServer(async (req, res) => {
 attachRooms(server);
 server.listen(PORT, () => {
   warmFootprints();
-  console.log(`Somewhere listening on http://localhost:${PORT}`);
+  console.log(`Planet Crossing listening on http://localhost:${PORT}`);
 });

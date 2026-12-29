@@ -67,14 +67,14 @@ export function Darkroom({ room, game, photo, mine, card, poses, onPose, onClose
         {mine ? (
           <>
             <div className="films" role="radiogroup" aria-label="Film">
-              {FILTERS.map((name, i) => <button key={name} type="button" role="radio" aria-checked={filter === i} title={name} aria-label={name} style={{ background: SWATCH[i] }} onClick={() => { game.filter = i; setFilter(i); sound.tap(); }} />)}
+              {FILTERS.map((name, i) => <button key={name} type="button" role="radio" aria-checked={filter === i} disabled={count !== null} title={name} aria-label={name} style={{ background: SWATCH[i] }} onClick={() => { game.filter = i; setFilter(i); sound.tap(); }} />)}
             </div>
-            <button type="button" className="shutter" aria-label="Take the picture" disabled={!photo || photo.countAt !== null} onClick={() => room.send({ t: "photo", act: "count" })}><i /></button>
-            <label className="switch stampy"><input type="checkbox" checked={stamp} onChange={(e) => { game.stamp = e.target.checked; setStamp(e.target.checked); }} /><span>Place and date</span></label>
+            <button type="button" className="shutter" aria-label="Take the picture" disabled={!photo || photo.countAt !== null} onClick={() => game.take()}><i /></button>
+            <label className="switch stampy"><input type="checkbox" checked={stamp} disabled={count !== null} onChange={(e) => { game.stamp = e.target.checked; setStamp(e.target.checked); }} /><span>Place and date</span></label>
           </>
         ) : poses ? <p>Walk into the picture and strike a pose</p> : <p>Walk into the picture, and strike a pose with <kbd>E</kbd> <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></p>}
       </div>
-      {mine && <p className="lens-note">{others ? `${others === 1 ? "One friend is" : `${others} friends are`} in the picture` : waiting > 0 ? "Your friends have been asked to join" : poses ? "Drag to look around" : "Drag to orbit, scroll to zoom, Shift-drag to slide"}</p>}
+      {mine && <p className="lens-note">{count !== null ? "The camera is set. Stay as you are, or strike a pose!" : others ? `${others === 1 ? "One friend is" : `${others} friends are`} in the picture` : waiting > 0 ? "Your friends have been asked to join" : poses ? "Drag to look around" : "Drag to orbit, scroll to zoom, Shift-drag to slide"}</p>}
     </div>
   );
 }

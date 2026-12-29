@@ -109,6 +109,7 @@ export function DollStudio({ profile, onChange }: { profile: Profile; onChange: 
   const [studio, setStudio] = useState<Studio | null>(null);
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("face");
   const drag = useRef<number | null>(null);
+  const tap = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const a = profile.avatar;
 
   const wear = (patch: Partial<AvatarSpec>) => {
@@ -124,20 +125,26 @@ export function DollStudio({ profile, onChange }: { profile: Profile; onChange: 
         className="studio-stage"
         onPointerDown={(e) => {
           drag.current = e.clientX;
+          tap.current = { x: e.clientX, y: e.clientY, moved: false };
           e.currentTarget.setPointerCapture(e.pointerId);
           if (studio) studio.dragging = true;
         }}
         onPointerMove={(e) => {
           if (drag.current === null) return;
+          if (tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) > 6) tap.current.moved = true;
           studio?.rotate(e.clientX - drag.current);
           drag.current = e.clientX;
         }}
-        onPointerUp={() => {
+        onPointerUp={(e) => {
+          const canvas = e.currentTarget.querySelector("canvas");
+          if (tap.current && !tap.current.moved && canvas && studio?.poke(e.clientX, e.clientY, canvas)) sound.tap();
           drag.current = null;
+          tap.current = null;
           if (studio) studio.dragging = false;
         }}
         onPointerCancel={() => {
           drag.current = null;
+          tap.current = null;
           if (studio) studio.dragging = false;
         }}
       >

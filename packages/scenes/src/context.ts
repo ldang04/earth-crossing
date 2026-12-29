@@ -17,7 +17,7 @@ import {
   span,
 } from "@somewhere/shared";
 import { prefetchDemForBounds, sampleWorldHeight } from "./dem.ts";
-import { regionFor, type Region } from "./region.ts";
+import { REGIONS, regionFor, type Region } from "./region.ts";
 import { FootprintIndex, Grid, RoadIndex, type Footprint } from "./spatial.ts";
 import { cleanRing, shoelace } from "./polygon.ts";
 import { supplement, type Way } from "./supplement.ts";
@@ -27,6 +27,7 @@ import { RecordIndex, recordOf, usualHeight, type Neighbour } from "./records.ts
 import { BASEMAP, complete, designOf, type Design } from "./design.ts";
 import { GATE, planBoundaries, type Boundaries, type Door } from "./boundaries.ts";
 import { frontage, type Frontage } from "./frontage.ts";
+import { siteFor, type Site } from "./landmarks/site.ts";
 import { alikeHeights, neighboursWin, resolveLocal, type Style } from "./neighbourhood.ts";
 
 export const PAD = 130;
@@ -171,6 +172,8 @@ export type ChunkContext = {
   groundTex: Uint8Array;
   streets: StreetName[];
   supplement: SupplementCount;
+  /** Authored landmarks reaching into this chunk. */
+  site: Site | null;
   inChunk: (x: number, z: number) => boolean;
   /** On a square or promenade that OpenStreetMap records as open paving. */
   onPlaza: (x: number, z: number) => boolean;
@@ -245,7 +248,8 @@ export async function collectChunk(cx: number, cz: number, origin: WorldOrigin):
   ]);
   const inChunk = (x: number, z: number) => x >= bounds.minX && x < bounds.maxX && z >= bounds.minZ && z < bounds.maxZ;
   const ll = unproject(origin, (bounds.minX + bounds.maxX) / 2, (bounds.minZ + bounds.maxZ) / 2);
-  const region = regionFor(ll.lat, ll.lon, origin.elevation0);
+  const site = siteFor(origin, ll.lat, ll.lon, bounds, PAD);
+  const region = site?.landscape ? REGIONS[site.landscape.region] : regionFor(ll.lat, ll.lon, origin.elevation0);
 
   type Draft = Omit<Building, "height" | "design" | "minHeight" | "style">;
   const drafts: Draft[] = [];
@@ -301,7 +305,12 @@ export async function collectChunk(cx: number, cz: number, origin: WorldOrigin):
 
   /** Buildings the basemap lacks. Every one is a recorded footprint: nothing is invented to fill a gap. */
   function addMissing(): SupplementCount {
-    const near = found.filter((c) => overlaps(c.outer, bounds, PAD));
+    const near = found.filter((c) => {
+      if (!overlaps(c.outer, bounds, PAD)) return false;
+      if (!site) return true;
+      const b = ringBounds(flat(c.outer));
+      return !site.replaces((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2, c.id);
+    });
     if (near.length === 0) return { added: 0, rejected: {} };
     const ways: Way[] = roads.map((r) => ({ line: r.line, reach: r.half + (r.foot ? 0.15 : 0.4) }));
     const { accepted, rejected } = supplement(near, [...drafts.map((b) => b.footprint), ...outlines], ways, waters.map((w) => w.collider), inChunk);
@@ -369,7 +378,8 @@ export async function collectChunk(cx: number, cz: number, origin: WorldOrigin):
         if (!overlaps(polygon.outer, bounds, PAD)) continue;
         if (f.properties.hide_3d) {
           const ring = flat(polygon.outer);
-          outlines.push({ ring, ...ringBounds(ring) });
+          const box = ringBounds(ring);
+          if (!site?.replaces((box.minX + box.maxX) / 2, (box.minZ + box.maxZ) / 2)) outlines.push({ ring, ...box });
           continue;
         }
         const outer = cleanRing(polygon.outer, true);
@@ -383,6 +393,8 @@ export async function collectChunk(cx: number, cz: number, origin: WorldOrigin):
         const key = `${x.toFixed(1)},${z.toFixed(1)},${area.toFixed(0)}`;
         if (seen.has(key)) continue;
         seen.add(key);
+        const known = records.match(footprint, area);
+        if (site?.replaces(x, z, known?.id)) continue;
         const extra: Array<[Attribute, Fact<never>]> = [];
         const said = (key: Attribute, value: unknown, basis: Fact<unknown>["basis"], confidence: number) => hidden.has(key) || extra.push([key, { value, basis, source: BASEMAP, confidence } as Fact<never>]);
         const height = Number(f.properties.render_height);
@@ -391,7 +403,7 @@ export async function collectChunk(cx: number, cz: number, origin: WorldOrigin):
         if (Number.isFinite(height) && height > 1 && !(height === 5 && min === 0)) said("height", height, "estimated", 0.6);
         if (min > 0) said("minHeight", min, "estimated", 0.6);
         if (typeof f.properties.colour === "string") said("wallColour", f.properties.colour.toLowerCase(), "observed", 0.8);
-        const record = recordOf(records.factsOf(records.match(footprint, area)), extra);
+        const record = recordOf(records.factsOf(known), extra);
         drafts.push({
           outer,
           holes: polygon.holes.map((h) => cleanRing(h, false)).filter((h) => h.length >= 3 && Math.abs(shoelace(h)) > 6),
@@ -419,14 +431,18 @@ export async function collectChunk(cx: number, cz: number, origin: WorldOrigin):
       // Squares and wide promenades are mapped as areas, not lines.
       if (pedestrian || sub === "footway") for (const polygon of f.polygons) if (overlaps(polygon.outer, bounds, 0)) plazas.push(polygon);
       for (const line of f.lines) {
-        if (line.length >= 2 && overlaps(line, bounds, PAD)) {
-          roads.push({ line, half: width / 2, cls: base === "path" && (sub === "path" || sub === "bridleway") ? "trail" : kind, foot, rail, bridge: f.properties.brunnel === "bridge" });
+        if (line.length < 2 || !overlaps(line, bounds, PAD)) continue;
+        for (const kept of site ? site.trim(line, "paths") : [line]) {
+          roads.push({ line: kept, half: width / 2, cls: base === "path" && (sub === "path" || sub === "bridleway") ? "trail" : kind, foot, rail, bridge: f.properties.brunnel === "bridge" });
         }
       }
     } else if (f.layer === "water") {
       if (f.properties.brunnel === "tunnel") return;
       for (const polygon of f.polygons) {
         if (!overlaps(polygon.outer, bounds, PAD)) continue;
+        // Authored pools replace the ones the map only knows roughly.
+        const c = polygon.outer.reduce((m, q) => ({ x: m.x + q.x / polygon.outer.length, z: m.z + q.z / polygon.outer.length }), { x: 0, z: 0 });
+        if (site?.keepsOut("water", c.x, c.z)) continue;
         const rings = [polygon.outer, ...polygon.holes].map(flat);
         waters.push({ polygon, cls, collider: { rings, ...ringBounds(rings[0]) } });
       }
@@ -450,7 +466,7 @@ export async function collectChunk(cx: number, cz: number, origin: WorldOrigin):
     return { rings, ...ringBounds(rings[0]) };
   });
   const ground = new Ground(bounds);
-  await fillGround(ground, origin, waters, waterColliders);
+  await fillGround(ground, origin, waters, waterColliders, site);
 
   const roadIndex = new RoadIndex();
   const bridges: number[] = [];
@@ -479,6 +495,10 @@ export async function collectChunk(cx: number, cz: number, origin: WorldOrigin):
   }
   fillPaved(groundTex, buildings, roads, bounds);
   fillDoorsteps(groundTex, buildings, bounds);
+  for (const { ring, ground: kind } of site?.paints() ?? []) {
+    const polygon = { outer: ring, holes: [] };
+    for (const channel of [0, 1, 2, 3]) rasterize(groundTex, channel, polygon, bounds, channel === ["lawn", "wood", "sand", "paved"].indexOf(kind) ? 255 : 0);
+  }
 
   const near = (p: LocalPoint) => p.x > box[0] && p.x < box[1] && p.z > box[2] && p.z < box[3];
   const gates = edges.flatMap((e) => e.points).filter(near);
@@ -507,7 +527,7 @@ export async function collectChunk(cx: number, cz: number, origin: WorldOrigin):
     .flatMap((r) => [r.line[0], r.line[r.line.length - 1]])
     .filter((p) => [...ends.query(p.x, p.z, 0.5)].filter((q) => span(q.x - p.x, q.z - p.z) < 0.5).length === 1);
   const boundaries = planBoundaries({
-    lines: edges.flatMap((e) => e.lines).filter((l) => overlaps(l.line, bounds, PAD)),
+    lines: edges.flatMap((e) => e.lines).filter((l) => overlaps(l.line, bounds, PAD)).flatMap((l) => (site ? site.trim(l.line, "walls").map((line) => ({ ...l, line })) : [l])),
     gates,
     doors,
     driveEnds,
@@ -533,7 +553,7 @@ export async function collectChunk(cx: number, cz: number, origin: WorldOrigin):
     entrances,
     mapped,
     frontOf,
-    blocked: (x, z, pad) => footprints.hits(x, z, pad) || boundaries.index.hits(x, z, pad),
+    blocked: (x, z, pad) => footprints.hits(x, z, pad) || boundaries.index.hits(x, z, pad) || Boolean(site?.keepsOut("plants", x, z)),
     roads,
     roadIndex,
     waters,
@@ -543,6 +563,7 @@ export async function collectChunk(cx: number, cz: number, origin: WorldOrigin):
     groundTex,
     streets,
     supplement: supplemented,
+    site,
     inChunk,
     onPlaza: (x, z) => open.length > 0 && pointInWater(x, z, open),
     landAt: (x, z) => {
@@ -555,7 +576,7 @@ export async function collectChunk(cx: number, cz: number, origin: WorldOrigin):
   };
 }
 
-async function fillGround(ground: Ground, origin: WorldOrigin, waters: Water[], colliders: WaterCollider[]) {
+async function fillGround(ground: Ground, origin: WorldOrigin, waters: Water[], colliders: WaterCollider[], site: Site | null) {
   const { bounds, heights, water } = ground;
   const raw = new Float32Array(STRIDE * STRIDE);
   const jobs: Promise<void>[] = [];
@@ -565,7 +586,8 @@ async function fillGround(ground: Ground, origin: WorldOrigin, waters: Water[], 
       const z = bounds.minZ + (iz - MARGIN) * GROUND_STEP;
       jobs.push(
         sampleWorldHeight(origin, x, z).then((h) => {
-          raw[iz * STRIDE + ix] = Number.isFinite(h) && h > -900 ? h : -origin.elevation0;
+          const known = Number.isFinite(h) && h > -900 ? h : -origin.elevation0;
+          raw[iz * STRIDE + ix] = site ? site.level(x, z, known) : known;
         }),
       );
     }

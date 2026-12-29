@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CollisionWorld, GROUND_SEGS, JOG_SPEED, PRESETS, createOrigin, quantizeInput, stepMovement, type CollisionPayload, type MoveState, type ServerMessage } from "@somewhere/shared";
 import { Room, SEAT_MS } from "./room.ts";
 
-const flat = (cx: number, cz: number): CollisionPayload => ({ cx, cz, heights: new Float32Array((GROUND_SEGS + 1) ** 2), waterHeights: null, buildings: [], waters: [], circles: new Float32Array(), doors: new Float32Array(), bridges: new Float32Array(), roads: [] });
+const flat = (cx: number, cz: number): CollisionPayload => ({ cx, cz, heights: new Float32Array((GROUND_SEGS + 1) ** 2), waterHeights: null, buildings: [], waters: [], circles: new Float32Array(), doors: new Float32Array(), bridges: new Float32Array(), decks: new Float32Array(), maxSlope: 0, roads: [] });
 
 function setup() {
   let now = 1000;
@@ -123,6 +123,26 @@ describe("room", () => {
     expect(JSON.stringify([...room.props.values()])).toBe(before);
   });
 
+  it("turns the sky for everyone, for those who may, and holds it still during a countdown", async () => {
+    const { room, run, a, b } = await pair();
+    room.handle(b.id, { t: "night", on: true });
+    expect(a.last("night")).toMatchObject({ on: true, by: b.id });
+    room.handle(a.id, { t: "together", on: false });
+    room.handle(b.id, { t: "night", on: false });
+    expect(room.night, "only the host, once friends may not decorate").toBe(true);
+    room.handle(a.id, { t: "photo", act: "plant", shot: { x: 0, y: 2, z: 0, tx: 5, ty: 1, tz: 5, fov: 28, filter: 0, stamp: true } });
+    room.handle(a.id, { t: "photo", act: "count" });
+    room.handle(a.id, { t: "night", on: false });
+    expect(room.night).toBe(true);
+    await run(3500);
+    room.handle(a.id, { t: "night", on: false });
+    expect(room.night).toBe(false);
+    const late: ServerMessage[] = [];
+    room.handle(a.id, { t: "night", on: true });
+    room.join("Cy", {}, (m) => late.push(m));
+    expect(late[0]).toMatchObject({ t: "welcome", night: true });
+  });
+
   it("counts down together, and stops for everyone if somebody leaves", async () => {
     const { room, run, a, b } = await pair();
     const shot = { x: 0, y: 2, z: 0, tx: 5, ty: 1, tz: 5, fov: 28, filter: 1, stamp: true };
@@ -134,9 +154,53 @@ describe("room", () => {
     await run(1000);
     room.drop(b.id, b.send);
     expect(a.last("photo")).toMatchObject({ why: "Bo stepped away", photo: { countAt: null } });
-    room.handle(a.id, { t: "photo", act: "count" });
+    room.handle(a.id, { t: "photo", act: "count", shot: { ...shot, x: 3, ty: 4 } });
+    room.handle(a.id, { t: "photo", act: "aim", shot: { ...shot, x: 9 } });
     await run(3500);
     expect(a.last("shutter")!.p).toHaveLength(1);
+    expect(a.last("shutter")!.photo.shot, "the view at the click, whatever the lens does afterwards").toMatchObject({ x: 3, ty: 4 });
     expect(room.photo).toBeNull();
+  });
+
+  it("lights and puts out a campfire, and nothing that cannot burn", async () => {
+    const { room, a } = await pair();
+    const { x, z } = a.last("snap")!.p.find((q) => q[0] === a.id)!.reduce((o, v, i) => (i === 1 ? { ...o, x: v as number } : i === 2 ? { ...o, z: v as number } : o), { x: 0, z: 0 });
+    for (const [kind, dx] of [["campfire", 2], ["lantern", -2]] as const) room.handle(a.id, { t: "place", ref: 1, kind, x: x + dx, z: z - 1.5, yaw: 0 });
+    const [fire, lantern] = ["campfire", "lantern"].map((k) => [...room.props.values()].find((p) => p.kind === k)!);
+    expect(fire.lit).toBe(true);
+    room.handle(a.id, { t: "candles", id: fire.id, lit: false });
+    expect(room.props.get(fire.id)!.lit).toBe(false);
+    room.handle(a.id, { t: "candles", id: lantern.id, lit: false });
+    expect(room.props.get(lantern.id)!.lit, "a lantern stays on").toBe(true);
+  });
+
+  it("catches everyone as they stand, with a pose only if they chose one and stayed", async () => {
+    const { room, run, a, b } = await pair();
+    const shot = { x: 0, y: 2, z: 0, tx: 5, ty: 1, tz: 5, fov: 28, filter: 0, stamp: true };
+    const take = async (during: () => void) => {
+      room.handle(a.id, { t: "photo", act: "plant", shot });
+      room.handle(b.id, { t: "photo", act: "join" });
+      room.handle(a.id, { t: "photo", act: "count" });
+      await run(400);
+      during();
+      await run(3500);
+      const p = a.last("shutter")!.p;
+      return [a.id, b.id].map((id) => p.find((q) => q[0] === id)!);
+    };
+    const yaw = (id: string) => a.last("snap")!.p.find((q) => q[0] === id)![3];
+    const plain = await take(() => {});
+    expect(plain.map((q) => q[4]), "nobody is given a pose").toEqual([null, null]);
+    expect(plain.map((q) => q[5])).toEqual([0, 0]);
+    for (const q of plain) expect(q[3], "nobody is turned").toBeCloseTo(yaw(q[0]), 2);
+    expect((await take(() => room.handle(b.id, { t: "emote", kind: "heart" }))).map((q) => q[4])).toEqual([null, "heart"]);
+    expect((await take(() => {})).map((q) => q[4]), "a pose is for one picture").toEqual([null, null]);
+    room.handle(a.id, { t: "photo", act: "plant", shot });
+    room.handle(b.id, { t: "photo", act: "join" });
+    room.handle(b.id, { t: "emote", kind: "heart" });
+    await run(500);
+    room.handle(b.id, { t: "move", e: b.last("warp")!.epoch, seq: 1, runs: [[127, 0, 0, 20]] });
+    room.handle(a.id, { t: "photo", act: "count" });
+    await run(3500);
+    expect(a.last("shutter")!.p.find((q) => q[0] === b.id)![4], "walking off ends it").toBeNull();
   });
 });

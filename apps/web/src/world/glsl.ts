@@ -37,6 +37,27 @@ vec3 haze(vec3 c, vec3 wp, float base){
 }
 `;
 
+/** How many lamps are really cast at once. */
+export const LAMPS = 12;
+/** Light that things give off after dark, falling away to nothing at each one's reach. Costs one test by day. */
+export const LAMPLIGHT = /* glsl */ `
+uniform float uNight; uniform vec4 uLamp[${LAMPS}]; uniform vec3 uLampTint[${LAMPS}];
+vec3 lamplight(vec3 wp, vec3 n){
+  vec3 s = vec3(0.); if (uNight < .01) return s;
+  for (int i = 0; i < ${LAMPS}; i++) {
+    float r = uLamp[i].w; vec3 v = uLamp[i].xyz - wp; float d2 = dot(v, v);
+    if (d2 >= r * r) continue;
+    float f = 1. - d2 / (r * r); s += uLampTint[i] * f * f * (.3 + .7 * max(dot(n, v / max(sqrt(d2), .001)), 0.)) / (1. + d2 * .16);
+  }
+  return s * uNight;
+}
+`;
+
+/** Where the clouds are after dark, for the sky that draws them and the stars they hide. Thinner than by day, so there is something to look up at. */
+export const NIGHT = /* glsl */ `
+float clouds(vec3 d, float t){ if (d.y < .01) return 0.; vec2 p = d.xz / (d.y + .22) * 1.5 + t * .004; float n = fbm(p) * .7 + fbm(p * 2.3 + 4.) * .3; return smoothstep(.56, .74, n) * smoothstep(.02, .2, d.y); }
+`;
+
 /** A soft round porthole through whatever stands between the lens and the walker. */
 export const PORTHOLE = /* glsl */ `
 uniform float uHole;

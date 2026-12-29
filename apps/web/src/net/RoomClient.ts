@@ -2,7 +2,7 @@ import { GENERATOR_VERSION } from "@somewhere/scenes";
 import type { ClientMessage, PhotoState, PlaceHit, PlayerInfo, Prop, RoomError, ServerMessage } from "@somewhere/shared";
 import type { Profile } from "../profile.ts";
 
-export type Trip = { kind: "host"; place: PlaceHit } | { kind: "join"; code: string };
+export type Trip = { kind: "host"; place: PlaceHit; destination?: string } | { kind: "join"; code: string };
 export type Welcome = Extract<ServerMessage, { t: "welcome" }>;
 
 export type RoomView = {
@@ -16,13 +16,14 @@ export type RoomView = {
   players: PlayerInfo[];
   props: ReadonlyMap<string, Prop>;
   together: boolean;
+  night: boolean;
   photo: PhotoState | null;
 };
 
 const ERRORS: Record<RoomError, string> = {
   missing: "That room isn’t open. Rooms fold up once everyone has gone home.",
   full: "That room is full. Four friends is the limit.",
-  version: "Somewhere has been updated since that room opened. Refresh, then try again.",
+  version: "Planet Crossing has been updated since that room opened. Refresh, then try again.",
   place: "That place didn’t make sense to the map. Try another nearby.",
   slow: "That was a lot of tries. Wait a moment, then try again.",
   server: "The map didn’t answer. Try again in a moment.",
@@ -50,7 +51,7 @@ function saveSeat(seat: { code: string; token: string } | null) {
 
 /** The connection to one room, and everything the interface needs to know about it. */
 export class RoomClient {
-  view: RoomView = { phase: "connecting", ending: null, me: "", code: "", label: "", host: "", players: [], props: new Map(), together: true, photo: null };
+  view: RoomView = { phase: "connecting", ending: null, me: "", code: "", label: "", host: "", players: [], props: new Map(), together: true, night: false, photo: null };
   welcome: Welcome | null = null;
   private ws: WebSocket | null = null;
   private seat: { code: string; token: string } | null = null;
@@ -90,7 +91,7 @@ export class RoomClient {
       const { name, avatar } = this.profile;
       const gen = GENERATOR_VERSION;
       if (this.seat) this.send({ t: "resume", ...this.seat, gen });
-      else if (this.trip.kind === "host") this.send({ t: "host", name, avatar, gen, place: { lat: this.trip.place.lat, lon: this.trip.place.lon, label: this.trip.place.short } });
+      else if (this.trip.kind === "host") this.send({ t: "host", name, avatar, gen, place: { lat: this.trip.place.lat, lon: this.trip.place.lon, label: this.trip.place.short }, ...(this.trip.destination ? { destination: this.trip.destination } : {}) });
       else this.send({ t: "join", code: this.trip.code, name, avatar, gen });
       window.clearInterval(this.pinger);
       this.pinger = window.setInterval(() => this.send({ t: "ping", c: 0 }), 4000);
@@ -104,7 +105,7 @@ export class RoomClient {
     if (this.view.phase === "over") return;
     const now = performance.now();
     if (this.view.phase !== "lost") this.lostAt = now;
-    if (now - this.lostAt > (this.welcome ? PATIENCE : 8000)) return this.end(this.welcome ? "The connection didn’t come back. Your friends can still share the code." : "Couldn’t reach Somewhere. Check your connection and try again.");
+    if (now - this.lostAt > (this.welcome ? PATIENCE : 8000)) return this.end(this.welcome ? "The connection didn’t come back. Your friends can still share the code." : "Couldn’t reach Planet Crossing. Check your connection and try again.");
     this.set({ phase: "lost" });
     this.timer = window.setTimeout(() => this.start(), Math.min(3000, 400 + (now - this.lostAt) * 0.3));
   }
@@ -134,7 +135,7 @@ export class RoomClient {
         history.replaceState(null, "", `#join=${m.code}`);
         this.set({
           phase: "open", me: m.you, code: m.code, label: m.origin.label, host: m.players.find((p) => p.host)?.id ?? "", players: m.players,
-          props: new Map(m.props.map((p) => [p.id, p])), together: m.together, photo: m.photo,
+          props: new Map(m.props.map((p) => [p.id, p])), together: m.together, night: m.night, photo: m.photo,
         });
         break;
       case "error":
@@ -174,6 +175,9 @@ export class RoomClient {
       }
       case "together":
         this.set({ together: m.on });
+        break;
+      case "night":
+        this.set({ night: m.on });
         break;
       case "photo":
         this.set({ photo: m.photo });

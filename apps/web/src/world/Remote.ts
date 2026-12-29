@@ -17,8 +17,6 @@ export class Remote {
   y = 0;
   loaded = false;
   arrival: Arrival | null = null;
-  /** Where to look while standing still, such as a camera. */
-  face: number | null = null;
   private shown: number;
   private samples: Sample[] = [];
   private look: string;
@@ -78,8 +76,7 @@ export class Remote {
     this.loaded = here;
     this.doll.root.visible = here && (!this.arrival || this.arrival.visible);
     this.doll.root.position.set(x, this.y, z);
-    const want = this.face !== null && speed < 0.05 ? this.face : this.yaw;
-    this.shown += Math.atan2(Math.sin(want - this.shown), Math.cos(want - this.shown)) * (1 - Math.exp(-dt / (want === this.yaw && this.face === null ? 0.03 : 0.12)));
+    this.shown += Math.atan2(Math.sin(this.yaw - this.shown), Math.cos(this.yaw - this.shown)) * (1 - Math.exp(-dt / 0.03));
     this.doll.root.rotation.y = this.shown;
     if (here) this.doll.update(dt, speed, this.shown);
     this.head.set(x, this.y + 1.95, z);

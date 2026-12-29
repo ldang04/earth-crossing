@@ -9,3 +9,5 @@ export * from "./spawn.ts";
 export * from "./avatar.ts";
 export * from "./props.ts";
 export * from "./protocol.ts";
+export * from "./destinations/destinations.ts";
+export * from "./sky.ts";

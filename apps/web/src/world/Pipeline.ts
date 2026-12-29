@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { NOISE } from "./glsl.ts";
+import { uniforms } from "./materials.ts";
 
 const VERT = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }";
-export type Look = { /** 0 = everything sharp, 1 = strong miniature blur. */ blur: number; focus: number; filter: number };
+export type Look = { /** 0 = everything sharp, 1 = strong miniature blur. */ blur: number; focus: number; filter: number; /** Share of the height a postcard frame takes, while one is up: the edges darken as they will on the card. */ frame?: number };
 
 export const FILTERS = ["Natural", "Golden hour", "Faded print", "Soft mint"] as const;
 
@@ -68,8 +69,8 @@ export class Pipeline {
       { tIn: null, uDir: new THREE.Vector2(), uCut: 0 },
     );
     this.mFinal = mat(
-      `${NOISE} varying vec2 vUv; uniform sampler2D tLit; uniform sampler2D tGlow; uniform vec2 uPx; uniform float uFocusZ; uniform float uBlur; uniform float uFilter; uniform float uAspect; uniform float uScale;
-      float coc(float z){ float d = abs(z - uFocusZ); float dead = 1.2 + uFocusZ * .10; return clamp(max(0., d - dead) / (z + 2.) * (z < uFocusZ ? 1.5 : 1.) , 0., 1.) * uBlur * 15. * uScale; }
+      `${NOISE} varying vec2 vUv; uniform sampler2D tLit; uniform sampler2D tGlow; uniform vec2 uPx; uniform float uFocusZ; uniform float uBlur; uniform float uFilter; uniform float uScale; uniform vec3 uCrop; uniform float uNight;
+      float coc(float z){ if (uNight > .5 && z > 20000.) return 0.; /* Stars stay points. */ float d = abs(z - uFocusZ); float dead = 1.2 + uFocusZ * .10; return clamp(max(0., d - dead) / (z + 2.) * (z < uFocusZ ? 1.5 : 1.) , 0., 1.) * uBlur * 15. * uScale; }
       vec3 neutral(vec3 c){ float x = min(c.r, min(c.g, c.b)); float o = x < .08 ? x - 6.25 * x * x : .04; c -= o; float p = max(c.r, max(c.g, c.b)); const float s = .76; if (p < s) return c;
         float d = 1. - s; float np = 1. - d * d / (p + d - s); c *= np / p; float g = 1. - 1. / (.15 * (p - np) + 1.); return mix(c, vec3(np), g); }
       void main(){ vec4 m = texture2D(tLit, vUv); float r0 = coc(m.a); vec3 s = m.rgb; float w = 1.;
@@ -81,15 +82,16 @@ export class Pipeline {
         c = pow(max(c, 0.), vec3(1. / 2.2));
         float l = dot(c, vec3(.299, .587, .114));
         c = mix(vec3(l), c, 1.06); c = mix(c, c * c * (3. - 2. * c), .1);
-        c += (1. - l) * (1. - l) * vec3(.022, .006, .012); c *= mix(vec3(1.), vec3(1.022, 1.004, .968), smoothstep(.35, .95, l));
+        c += (1. - l) * (1. - l) * mix(vec3(.022, .006, .012), vec3(.004, .006, .022), uNight); c *= mix(vec3(1.), vec3(1.022, 1.004, .968), smoothstep(.35, .95, l));
         if (uFilter > .5 && uFilter < 1.5) { c = mix(c, c * vec3(1.10, .985, .84) + vec3(.03, .012, 0.), .7); }
         else if (uFilter > 1.5 && uFilter < 2.5) { c = mix(vec3(l), c, .74) * .88 + vec3(.085, .068, .055); }
         else if (uFilter > 2.5) { c = c * vec3(.96, 1.03, .985) + vec3(.012, .026, .022); c = mix(vec3(dot(c, vec3(.333))), c, .9); }
-        vec2 v = (vUv - .5) * vec2(min(uAspect, 1.6) / 1.35, 1.); c *= 1. - smoothstep(.36, .98, length(v)) * .12;
+        vec2 v = (vUv - .5) * uCrop.xy * vec2(min(uCrop.z, 1.6) / 1.35, 1.); c *= 1. - smoothstep(.36, .98, length(v)) * .12;
         c += (h21(gl_FragCoord.xy) - .5) * .009;
         gl_FragColor = vec4(c, 1.); }`,
-      { tLit: this.lit.texture, tGlow: null, uPx: new THREE.Vector2(), uFocusZ: 8, uBlur: 0, uFilter: 0, uAspect: 1, uScale: 1 },
+      { tLit: this.lit.texture, tGlow: null, uPx: new THREE.Vector2(), uFocusZ: 8, uBlur: 0, uFilter: 0, uScale: 1, uCrop: new THREE.Vector3(1, 1, 1) },
     );
+    this.mFinal.uniforms.uNight = uniforms.uNight;
   }
 
   setSize(w: number, h: number) {
@@ -144,8 +146,9 @@ export class Pipeline {
     f.uFocusZ.value = look.focus;
     f.uBlur.value = look.blur;
     f.uFilter.value = look.filter;
-    f.uAspect.value = w / h;
     f.uScale.value = h / 900;
+    if (look.frame) f.uCrop.value.set(w / h / (look.frame * (16 / 9)), 1 / look.frame, 16 / 9);
+    else f.uCrop.value.set(1, 1, w / h);
     this.pass(this.mFinal, out);
     gl.setRenderTarget(null);
   }

@@ -89,14 +89,14 @@ export const FAR_SEGS = 200;
 export const FAR_SIZE = 44000;
 
 /** Coarse relief around a point, for the skyline beyond the streamed streets. */
-export async function buildFarRelief(origin: WorldOrigin, cx: number, cz: number): Promise<Float32Array> {
+export async function buildFarRelief(origin: WorldOrigin, cx: number, cz: number, size = FAR_SIZE, zoom = 10): Promise<Float32Array> {
   const n = FAR_SEGS + 1;
   const out = new Float32Array(n * n);
   const jobs: Promise<void>[] = [];
   for (let iz = 0; iz < n; iz++) {
     for (let ix = 0; ix < n; ix++) {
-      const ll = unproject(origin, cx + (ix / FAR_SEGS - 0.5) * FAR_SIZE, cz + (iz / FAR_SEGS - 0.5) * FAR_SIZE);
-      jobs.push(sampleElevation(ll.lat, ll.lon, 10).then((h) => {
+      const ll = unproject(origin, cx + (ix / FAR_SEGS - 0.5) * size, cz + (iz / FAR_SEGS - 0.5) * size);
+      jobs.push(sampleElevation(ll.lat, ll.lon, zoom).then((h) => {
         out[iz * n + ix] = Math.max(0, h) - origin.elevation0;
       }));
     }

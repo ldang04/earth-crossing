@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import {
   PROP_SPECS, REFUSALS, TICK, TABLE_TOP, chunkCoord, chunkKey, findSpawn, judge, pointInRing, quantizeInput, solidCircles, stepMovement, worldPose,
-  type AvatarSpec, type EmoteKind, type MoveInput, type MoveState, type Prop, type PropKind, type RoadSample, type ServerMessage, type Shot, type Verdict,
+  type Arrival as Arrivals, type AvatarSpec, type EmoteKind, type MoveInput, type MoveState, type Prop, type PropKind, type RoadSample, type ServerMessage, type Shot, type Verdict,
 } from "@somewhere/shared";
 import { Doll } from "../doll/Doll.ts";
 import type { RoomClient, Welcome } from "../net/RoomClient.ts";
-import { develop, frameShare, scaleFov, tripod, type Postcard } from "../photo/postcard.ts";
+import { BLUR, develop, frameShare, scaleFov, tripod, type Postcard } from "../photo/postcard.ts";
 import { Markers, type Mark } from "../ui/Markers.ts";
 import { sound } from "../ui/sound.ts";
 import { CameraRig } from "./CameraRig.ts";
@@ -24,12 +24,29 @@ export type GameEvents = {
   /** Something in hand changed, or whether it can go where it is. */
   onHeld(held: { kind: PropKind; moving: boolean; ok: boolean; why: string | null } | null): void;
   /** What E would do right now. */
-  onReach(action: "blow" | "light" | null): void;
+  onReach(action: "blow" | "light" | "douse" | "kindle" | null): void;
   onSay(text: string): void;
   onPostcard(card: Postcard | null): void;
 };
 
+/** Compass bearings turn clockwise from north; the world's yaw is measured from south toward east. */
+const yawOf = (a: Arrivals) => Math.PI - (a.yawDeg * Math.PI) / 180;
+
 type Run = [number, number, 0 | 1, number];
+type Standing = [id: string, x: number, y: number, z: number];
+/** People look at whoever stands nearest, when anyone is close by. */
+const company = (id: string, cast: Standing[]) => {
+  const self = cast.find((c) => c[0] === id);
+  let best: THREE.Vector3 | null = null;
+  let near = 4.5;
+  for (const c of cast) {
+    const d = self && c !== self ? Math.hypot(c[1] - self[1], c[3] - self[3]) : near;
+    if (d >= near) continue;
+    near = d;
+    best = new THREE.Vector3(c[1], c[2] + 1.35, c[3]);
+  }
+  return best;
+};
 type Sent = { seq: number; runs: Run[]; after: MoveState };
 
 /** The live place. Owns the simulation and the frame; React only draws the interface around it. */
@@ -92,6 +109,17 @@ export class Game {
     this.prev = { ...at };
     this.stopHearing = room.hear((m) => this.hear(m));
     this.syncPlayers();
+    this.dusk = welcome.night ? 1 : 0;
+    this.diorama.night.set(this.dusk);
+  }
+
+  /** How far into the evening we are, 0 to 1. It takes a little over two seconds to fall. */
+  private dusk = 0;
+  private turnSky(dt: number) {
+    const to = this.room.view.night ? 1 : 0;
+    if (this.dusk === to) return;
+    this.dusk = calm() ? to : THREE.MathUtils.clamp(this.dusk + Math.sign(to - this.dusk) * (dt / 2.2), 0, 1);
+    this.diorama.night.set(THREE.MathUtils.smoothstep(this.dusk, 0, 1));
   }
 
   private hear(m: ServerMessage) {
@@ -133,7 +161,7 @@ export class Game {
         for (const [id, x, z, yaw, speed] of m.p) this.remotes.get(id)?.push(m.now, x, z, yaw, speed);
         return;
       case "emote":
-        this.remotes.get(m.id)?.doll.play(m.kind);
+        this.remotes.get(m.id)?.doll.play(m.kind, this.pictured(m.id));
         return;
       case "prop":
         if (this.pending === m.ref) {
@@ -155,8 +183,10 @@ export class Game {
         return;
       case "candles": {
         const cake = this.room.view.props.get(m.id);
+        // Only a birthday cake is a party. A campfire just goes out.
+        if (cake?.kind !== "cake") return;
         if (m.by !== this.room.view.me && !m.lit) this.remotes.get(m.by)?.doll.play("blow");
-        if (cake && !m.lit) this.effects.confetti(...this.at(cake, 0.7), 110, 1.05);
+        if (!m.lit) this.effects.confetti(...this.at(cake, 0.7), 110, 1.05);
         for (const r of this.remotes.values()) if (!m.lit && r.id !== m.by) r.doll.play("cheer");
         if (!m.lit && m.by !== this.room.view.me) this.doll.play("cheer");
         return;
@@ -213,14 +243,16 @@ export class Game {
       return;
     }
     if (this.asked) return;
-    const { welcome, view } = this.room;
+    const { welcome, view: party } = this.room;
     if (welcome?.state) return this.begin(welcome.state, false, false);
-    if (view.host !== view.me) {
+    if (party.host !== party.me) {
       this.asked = true;
       return this.room.send({ t: "ready", x: 0, z: 0, yaw: 0 });
     }
     const roads: RoadSample[] = chunks.flatMap((c) => c.roads);
-    const spawn = findSpawn(s.collision, roads);
+    const view = welcome?.arrival;
+    // A composed arrival stands at the room's own centre. It gives way to the nearest street only if something is in the way.
+    const spawn = view && !s.collision.blocked(0, 0, 0.42) ? { x: 0, z: 0, yaw: yawOf(view), snapped: false, reason: "ok" as const } : findSpawn(s.collision, roads);
     if (spawn.reason === "water" || spawn.reason === "blocked") {
       this.dead = true;
       this.events.onFail(spawn.reason === "water" ? "That spot is open water. Try a street or shoreline nearby." : "There is no open ground to stand on there. Try a street nearby.", false);
@@ -239,7 +271,10 @@ export class Game {
     this.rig.snapTo(at.x, this.y, at.z, at.yaw);
     this.ready = true;
     this.doll.root.visible = true;
-    this.rig.setMode("walk");
+    const view = this.room.welcome?.arrival;
+    // Friends who land beside each other share the same first sight.
+    if (flourish && view && Math.hypot(at.x, at.z) < 9) this.rig.open(yawOf(view), { pitch: -view.pitchDeg, fov: view.fovDeg, height: view.eyeHeightM });
+    else this.rig.setMode("walk");
     if (flourish && !calm()) {
       this.arrival = new Arrival();
       this.effects.portal(at.x - Math.sin(at.yaw) * 0.75, this.y, at.z - Math.cos(at.yaw) * 0.75, at.yaw);
@@ -342,6 +377,8 @@ export class Game {
   framing = false;
   filter = 0;
   stamp = true;
+  /** The view the countdown was started on. The lens stays exactly there until the picture is taken. */
+  private steady: { shot: Shot; counting: boolean; until: number } | null = null;
   private aimedAt = 0;
   private lastShot = "";
   /** 0 = our own camera, 1 = looking through a friend's tripod. */
@@ -355,17 +392,32 @@ export class Game {
     const x = near.reduce((s, r) => s + r.x, this.state.x) / n;
     const z = near.reduce((s, r) => s + r.z, this.state.z) / n;
     const spread = near.reduce((s, r) => Math.max(s, Math.hypot(r.x - x, r.z - z)), 0);
-    this.rig.frame(new THREE.Vector3(x, this.streamer.collision.height(x, z), z), this.shownYaw + Math.PI, 0.78 + spread * 0.13);
+    this.rig.frame(new THREE.Vector3(x, this.streamer.collision.height(x, z), z), this.state.yaw + Math.PI, 0.78 + spread * 0.13);
     this.framing = true;
+    this.release();
     this.lastShot = "";
     this.room.send({ t: "photo", act: "plant", shot: this.shot() });
   }
   stopPhoto() {
     if (this.framing) this.room.send({ t: "photo", act: "cancel" });
     this.framing = false;
+    this.release();
     this.rig.release();
     this.rig.setMode("walk");
     this.look.filter = 0;
+  }
+  /** Start the countdown on precisely what the frame shows now, even if the lens was still gliding. */
+  take() {
+    const photo = this.room.view.photo;
+    if (!this.framing || this.steady || photo?.by !== this.room.view.me || photo.countAt !== null) return;
+    const shot = this.shot();
+    this.steady = { shot, counting: false, until: performance.now() + 2500 };
+    this.rig.still = true;
+    this.room.send({ t: "photo", act: "count", shot });
+  }
+  private release() {
+    this.steady = null;
+    this.rig.still = false;
   }
   private share() {
     const el = this.gl.domElement;
@@ -373,8 +425,9 @@ export class Game {
   }
   shot(): Shot {
     const c = this.camera;
-    const f = this.rig.focus;
-    const r = (v: number) => Math.round(v * 1000) / 1000;
+    // Aim along the lens itself: it can be tipped up well above the point it follows.
+    const f = c.getWorldDirection(new THREE.Vector3()).multiplyScalar(c.position.distanceTo(this.rig.focus)).add(c.position);
+    const r = (v: number) => Math.round(v * 10000) / 10000;
     return { x: r(c.position.x), y: r(c.position.y), z: r(c.position.z), tx: r(f.x), ty: r(f.y), tz: r(f.z), fov: r(scaleFov(c.fov, this.share())), filter: this.filter, stamp: this.stamp };
   }
 
@@ -383,8 +436,18 @@ export class Game {
     this.rig.widen = this.rig.mode === "postcard" ? 0.8 / this.share() : Math.max(1, 0.8 / this.camera.aspect);
     const photo = this.room.view.photo;
     const joined = Boolean(photo?.joined.includes(this.room.view.me));
+    const held = this.steady;
+    if (held) {
+      held.counting ||= photo?.countAt != null;
+      // Taken, or called off because somebody stepped away, or never heard by the room.
+      if (held.counting ? photo?.countAt == null : performance.now() > held.until) this.release();
+      else {
+        this.camera.fov = scaleFov(held.shot.fov, 1 / this.share());
+        this.camera.updateProjectionMatrix();
+      }
+    }
     this.aimedAt -= dt;
-    if (this.framing && photo?.by === this.room.view.me && this.aimedAt < 0) {
+    if (!this.steady && this.framing && photo?.by === this.room.view.me && this.aimedAt < 0) {
       this.aimedAt = 0.2;
       const shot = this.shot();
       const key = JSON.stringify(shot);
@@ -424,20 +487,22 @@ export class Game {
       const p = cast.get(id);
       doll.root.visible = Boolean(p);
       if (!p) continue;
-      const [, x, z, , pose] = p;
-      const yaw = Math.atan2(eye.x - x, eye.z - z);
+      const [, x, z, yaw, pose, speed] = p;
       doll.root.position.set(x, world.height(x, z), z);
       doll.root.rotation.y = yaw;
       doll.root.updateMatrixWorld(true);
-      doll.glance = eye;
-      doll.strike(pose, yaw);
-      this.face = id === this.room.view.me ? yaw : this.face;
+      doll.glance = company(id, m.p.map(([q, qx, qz]) => [q, qx, world.height(qx, qz), qz]));
+      doll.strike(pose, yaw, speed, m.now / 1000);
     }
     this.stand.group.visible = false;
     this.decor.hide();
     sound.shutter();
     try {
-      this.diorama.compose(new THREE.Vector3(shot.tx, shot.ty, shot.tz), eye);
+      this.dusk = this.room.view.night ? 1 : 0;
+      this.diorama.night.set(this.dusk);
+      this.diorama.lampsAt = null;
+      this.diorama.glows = this.decor.lights();
+      this.diorama.compose(new THREE.Vector3(shot.tx, shot.ty, shot.tz), eye, m.now);
       this.events.onPostcard(await develop(this.gl, this.scene, shot, this.room.view.label, window.matchMedia("(pointer: coarse)").matches));
     } catch {
       this.events.onPostcard(null);
@@ -456,7 +521,7 @@ export class Game {
 
   private at(prop: Prop, lift: number): [number, number, number] {
     const pose = worldPose(prop, this.room.view.props);
-    return [pose.x, this.decor.height(pose, prop.parent, this.room.view.props, this.streamer.collision) + lift, pose.z];
+    return [pose.x, this.decor.height(prop.kind, pose, prop.parent, this.room.view.props, this.streamer.collision) + lift, pose.z];
   }
   arrange(on: boolean) {
     this.drop();
@@ -510,14 +575,15 @@ export class Game {
     else this.drop();
     window.setTimeout(() => (this.pending = 0), 800);
   }
-  /** The candles, when there is a cake within a breath. */
+  /** The candles or the campfire, when one is within reach. */
   interact(): boolean {
     const cake = this.reach && this.room.view.props.get(this.reach.id);
     if (!cake) return false;
     const [x, , z] = this.at(cake, 0);
     this.face = Math.atan2(x - this.state.x, z - this.state.z);
-    if (cake.lit) this.emote("blow");
-    window.setTimeout(() => this.room.send({ t: "candles", id: cake.id, lit: !cake.lit }), cake.lit ? 650 : 0);
+    const breath = cake.kind === "cake" && cake.lit;
+    if (breath) this.emote("blow");
+    window.setTimeout(() => this.room.send({ t: "candles", id: cake.id, lit: !cake.lit }), breath ? 650 : 0);
     return true;
   }
 
@@ -568,23 +634,25 @@ export class Game {
       this.events.onHeld(this.held && { kind: this.held.kind, moving: Boolean(this.held.id), ok: Boolean(v?.ok), why: v?.reason ? REFUSALS[v.reason] : null });
     }
     let near: { id: string; lit: boolean } | null = null;
+    let cake = false;
     let best = 2.4;
     for (const p of props.values()) {
-      if (p.kind !== "cake") continue;
+      if (!PROP_SPECS[p.kind].fire) continue;
       const pose = worldPose(p, props);
       const d = Math.hypot(pose.x - this.state.x, pose.z - this.state.z);
       if (d < best) {
         best = d;
         near = { id: p.id, lit: p.lit };
+        cake = p.kind === "cake";
       }
     }
-    if (near?.id !== this.reach?.id || near?.lit !== this.reach?.lit) this.events.onReach(near && (near.lit ? "blow" : "light"));
+    if (near?.id !== this.reach?.id || near?.lit !== this.reach?.lit) this.events.onReach(near && (cake ? (near.lit ? "blow" : "light") : near.lit ? "douse" : "kindle"));
     this.reach = near;
   }
 
   emote(kind: EmoteKind) {
     if (!this.ready) return;
-    this.doll.play(kind);
+    this.doll.play(kind, this.pictured(this.room.view.me));
     this.room.send({ t: "emote", kind });
   }
   /** Purely visual turn, dropped with the next step. */
@@ -665,13 +733,21 @@ export class Game {
     }
     this.doll.glance = friend ? new THREE.Vector3(friend.x, friend.y + 1.35, friend.z) : null;
 
-    rig.update(dt, this.camera, x, this.y, z, state.vx, state.vz, streamer.collision);
+    if (!rig.still) rig.update(dt, this.camera, x, this.y, z, state.vx, state.vz, streamer.collision);
     this.camera.updateMatrixWorld();
     const posing = this.photograph(dt);
     const focus = new THREE.Vector3(x, this.y + 0.85, z);
     this.effects.update(dt);
     this.decorate(dt);
-    diorama.update(dt, focus, this.camera.position, rig.distance * 2.3 + 10, rig.high && !posing);
+    this.turnSky(dt);
+    diorama.glows = this.decor.lights();
+    diorama.lampsAt = posing ? this.aimPoint(focus) : null;
+    const low = rig.mode === "look";
+    diorama.update(dt, focus, this.camera.position, low ? 70 : rig.distance * 2.3 + 10, rig.high && !posing, room.now());
+    // Looking out over a place, the place itself should be sharp and not only the doll.
+    // Through the frame, the blur is the postcard's own, measured against the frame and not the whole screen.
+    this.look.frame = posing ? this.share() : undefined;
+    this.look.blur += ((posing ? BLUR * this.share() : low ? 0.07 : 0.5) - this.look.blur) * (1 - Math.exp(-dt / 0.3));
     this.look.focus = this.camera.position.distanceTo(posing ? this.aimPoint(focus) : focus);
     this.pose(posing);
 
@@ -694,20 +770,22 @@ export class Game {
     const s = this.room.view.photo?.shot;
     return this.framing ? this.rig.focus : s ? new THREE.Vector3(s.tx, s.ty, s.tz) : fallback;
   }
-  /** Everyone in the picture turns to the lens and smiles. */
+  private pictured(id: string) {
+    return Boolean(this.room.view.photo?.joined.includes(id));
+  }
+  /** Everyone in the picture stays just as they stand, and is shown as the postcard will have them. */
   private pose(on: boolean) {
-    const photo = this.room.view.photo;
-    const eye = this.camera.position;
-    this.doll.mood = on ? "happy" : null;
-    if (on) {
-      if (this.state.vx === 0 && this.state.vz === 0) this.face = Math.atan2(eye.x - this.state.x, eye.z - this.state.z);
-      this.doll.glance = eye.clone();
-    }
-    for (const [id, r] of this.remotes) {
-      const s = photo?.joined.includes(id) ? photo.shot : null;
-      r.doll.mood = s ? "happy" : null;
-      r.face = s ? Math.atan2(s.x - r.x, s.z - r.z) : null;
-      if (s) r.doll.glance = new THREE.Vector3(s.x, s.y, s.z);
+    const { me } = this.room.view;
+    // Friends never see a purely visual turn, so the picture cannot have it either.
+    if (on) this.face = null;
+    const cast: Standing[] = [...this.remotes].filter(([id, r]) => r.loaded && this.pictured(id)).map(([id, r]) => [id, r.x, r.y, r.z]);
+    if (on) cast.push([me, this.state.x, this.y, this.state.z]);
+    for (const [id, doll] of [[me, this.doll], ...[...this.remotes].map(([id, r]) => [id, r.doll])] as Array<[string, Doll]>) {
+      doll.still = cast.some((c) => c[0] === id);
+      if (doll.still) {
+        doll.glance = company(id, cast);
+        doll.time = this.room.now() / 1000;
+      } else doll.relax();
     }
   }
 

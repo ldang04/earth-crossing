@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { HAIR_COLORS, SKINS, type AvatarSpec } from "@somewhere/shared";
-import { ATMOSPHERE, NOISE } from "../world/glsl.ts";
+import { ATMOSPHERE, LAMPLIGHT, NOISE } from "../world/glsl.ts";
 import { uniforms as world } from "../world/materials.ts";
 import { FACE, faceTexture, type Expression } from "./face.ts";
 import { PATTERN, hair, hand, hat, head, outfit, type Piece } from "./parts.ts";
@@ -8,9 +8,11 @@ import { PATTERN, hair, hand, hat, head, outfit, type Piece } from "./parts.ts";
 /** The sculpt is modelled about 1.13 units tall; in the world it stands at door height. */
 export const DOLL_SCALE = 1.5;
 
-export const EMOTES = ["wave", "laugh", "heart", "point", "peace", "cheer", "blow"] as const;
+export const EMOTES = ["wave", "laugh", "heart", "point", "peace", "cheer", "blow", "tilt"] as const;
 export type Emote = (typeof EMOTES)[number];
-const EMOTE_SECONDS: Record<Emote, number> = { wave: 2.2, laugh: 2.4, heart: 2.6, point: 2.4, peace: 3, cheer: 2, blow: 1.7 };
+/** The best moment of each gesture, where it is held for a photo. */
+const EMOTE_PEAK: Record<Emote, number> = { wave: 0.72, laugh: 0.7, heart: 0.9, point: 0.8, peace: 0.9, cheer: 0.99, blow: 0.9, tilt: 0.7 };
+const EMOTE_SECONDS: Record<Emote, number> = { wave: 2.2, laugh: 2.4, heart: 2.6, point: 2.4, peace: 3, cheer: 2, blow: 1.7, tilt: 1.6 };
 
 type FaceUniforms = { uFace: { value: THREE.Texture | null }; uClip: { value: THREE.Vector2 } };
 
@@ -24,7 +26,7 @@ function clothMaterial(color: string, pattern: number, gloss = 0, extra?: Partia
       .replace("#include <common>", "#include <common>\nvarying vec3 vObj; varying vec3 vWp;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvObj = position; vWp = (modelMatrix * vec4(transformed, 1.)).xyz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n#define PATTERN ${pattern}\nvarying vec3 vObj; varying vec3 vWp; uniform sampler2D uFace; uniform vec2 uClip; float gB;\n${NOISE}${ATMOSPHERE}
+      .replace("#include <common>", `#include <common>\n#define PATTERN ${pattern}\nvarying vec3 vObj; varying vec3 vWp; uniform sampler2D uFace; uniform vec2 uClip; float gB;\n${NOISE}${ATMOSPHERE}${LAMPLIGHT}
         vec3 bumpN(vec3 n, vec3 p, float h, float face){ vec3 dx = dFdx(p), dy = dFdy(p); vec3 a = cross(dy, n), b = cross(n, dx); float det = dot(dx, a) * face;
           vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(det) * n - g); }`)
       .replace("#include <color_fragment>", `
@@ -64,6 +66,7 @@ function clothMaterial(color: string, pattern: number, gloss = 0, extra?: Partia
         #endif`)
       .replace("#include <normal_fragment_maps>", "normal = bumpN(normal, -vViewPosition, gB * q, faceDirection);")
       .replace("#include <fog_fragment>", `
+        if (uNight > .01) gl_FragColor.rgb += diffuseColor.rgb * (lamplight(vWp, inverseTransformDirection(normal, viewMatrix)) + vec3(.05, .055, .08) * uNight);
         { float nv = max(dot(normalize(vViewPosition), normal), 0.); float rim = pow(1. - nv, 2.6);
           gl_FragColor.rgb += diffuseColor.rgb * mix(uSkyLow, uSunGlow, .4) * rim * ${pattern === PATTERN.skin ? ".34" : ".42"};
           ${pattern === PATTERN.skin ? "gl_FragColor.rgb += diffuseColor.rgb * vec3(.09, .05, .04);" : ""}
@@ -88,22 +91,23 @@ export class Doll {
   private materials: THREE.Material[] = [];
   private spec!: AvatarSpec;
   private phase = 0;
-  private time = Math.random() * 20;
+  /** Seconds, driving breath and sway. In a picture it follows the room's clock, so every screen sways alike. */
+  time = Math.random() * 20;
   private blinkAt = 1.5;
   private speed = 0;
   private fidgetAt = 4;
   private fidget = { kind: 0, t: 99 };
-  private emote: { kind: Emote; t: number } | null = null;
+  private emote: { kind: Emote; t: number; side: number; keep: boolean } | null = null;
   private yawRate = 0;
   private lastYaw = 0;
   private hairSwing = { x: 0, v: 0, z: 0, w: 0 };
   private squash = { y: 1, v: 0 };
   private expression: Expression = "neutral";
   private pose: Pose = { hipY: 0, lean: 0, twist: 0, roll: 0, headX: 0, headY: 0, headZ: 0, armL: [0, 0, 0], armR: [0, 0, 0], elbowL: 0, elbowR: 0, legL: 0, legR: 0, kneeL: 0, kneeR: 0 };
-  /** World point to glance at: a nearby friend, or the lens. */
+  /** World point to glance at, such as a nearby friend. */
   glance: THREE.Vector3 | null = null;
-  /** Held while posing for a photo. */
-  mood: Expression | null = null;
+  /** In a picture: no idle stretching or hat tugging. */
+  still = false;
 
   constructor(spec: AvatarSpec, name = "") {
     this.name = name;
@@ -204,20 +208,29 @@ export class Doll {
     this.face.uFace.value = faceTexture(this.spec.eyes, this.spec.mouth, blush, deep ? "#2A1812" : HAIR_COLORS[this.spec.hairColor], e);
   }
 
-  play(kind: Emote) {
-    this.emote = { kind, t: 0 };
+  /** With `keep`, the gesture is held at its best moment until let go, or until the doll walks. */
+  play(kind: Emote, keep = false) {
+    this.emote = { kind, t: 0, side: Math.random() < 0.5 ? -1 : 1, keep };
   }
-  /** Hold one exact moment of a pose, the same on every screen. */
-  strike(kind: Emote, yaw: number) {
-    this.time = 3;
+  /** Let a held gesture finish. */
+  relax() {
+    if (this.emote) this.emote.keep = false;
+  }
+  /** One exact moment of standing, walking or a gesture, the same on every screen. */
+  strike(kind: Emote | null, yaw: number, metresPerSecond: number, time: number) {
     this.phase = 0;
-    this.speed = 0;
+    this.speed = metresPerSecond / DOLL_SCALE;
     this.lastYaw = yaw;
+    this.yawRate = 0;
     this.fidget.t = 99;
+    this.fidgetAt = 6;
     this.blinkAt = 2;
-    this.play(kind);
-    const at = { wave: 0.72, laugh: 0.7, heart: 0.9, point: 0.8, peace: 0.9, cheer: 0.99, blow: 0.9 }[kind];
-    for (let t = 0; t < at; t += 1 / 60) this.update(1 / 60, 0, yaw);
+    this.emote = null;
+    this.body.position.y = 0;
+    if (kind) this.play(kind);
+    const at = kind ? EMOTE_PEAK[kind] : 0.9;
+    this.time = time - at;
+    for (let t = 0; t < at; t += 1 / 60) this.update(1 / 60, metresPerSecond, yaw);
   }
   get playing() {
     return this.emote?.kind ?? null;
@@ -268,9 +281,9 @@ export class Doll {
       kneeR: Math.max(0, -cos) * (0.85 + jog * 0.45) * step,
     };
 
-    let want: Expression = this.mood ?? "neutral";
+    let want: Expression = "neutral";
     // Small signs of life when nobody is steering.
-    if (move < 0.05 && !this.emote) {
+    if (move < 0.05 && !this.emote && !this.still) {
       this.fidgetAt -= dt;
       if (this.fidgetAt <= 0) {
         this.fidget = { kind: Math.floor(Math.random() * 5), t: 0 };
@@ -311,8 +324,13 @@ export class Doll {
 
     if (this.emote) {
       this.emote.t += dt;
-      const { kind, t: e } = this.emote;
-      const total = EMOTE_SECONDS[kind];
+      const total = EMOTE_SECONDS[this.emote.kind];
+      if (this.emote.keep && move > 0.5 && this.emote.t > 0.25) {
+        this.emote.keep = false;
+        this.emote.t = Math.max(this.emote.t, total - 0.3);
+      }
+      if (this.emote.keep) this.emote.t = Math.min(this.emote.t, EMOTE_PEAK[this.emote.kind]);
+      const { kind, t: e, side } = this.emote;
       const k = Math.min(1, e / 0.22) * Math.min(1, Math.max(0, (total - e) / 0.3));
       const mixTo = (a: number[], b: number[]) => a.map((v, i) => v + (b[i] - v) * k);
       if (kind === "wave") {
@@ -357,6 +375,11 @@ export class Doll {
         w.legL -= hop * 0.2 * k;
         w.legR += hop * 0.2 * k;
         want = "laugh";
+      } else if (kind === "tilt") {
+        w.headZ += 0.38 * k * side;
+        w.headY += 0.16 * k * side;
+        w.headX -= 0.06 * k;
+        want = "happy";
       } else {
         w.lean += 0.26 * k;
         w.headX += (e < 0.6 ? -0.2 : 0.14) * k;

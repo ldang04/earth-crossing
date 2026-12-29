@@ -1,4 +1,4 @@
-# Somewhere
+# Planet Crossing
 
 A private walk for two to four people, through a real place on Earth.
 
@@ -25,9 +25,9 @@ Open http://localhost:5173. The room server and geocoder proxy run on port 8787.
 
 ## Two-window recipe
 
-1. Open http://localhost:5173. Make a doll, stay on **Host**, search for a place and pick a match.
+1. Open http://localhost:5173. Make a doll, then tap one of the pictured places, or search for anywhere and pick a match.
 2. Copy the room code from the top right, or open the room menu and copy the invite link.
-3. Open a private window (a normal second tab works too). Choose **Join** and enter the code, or paste the link.
+3. Open a private window (a normal second tab works too). Type the code under **Have a room code?**, or paste the link.
 4. The guest steps out of a portal about two metres from the host.
 5. Press `B`, choose the table, click to place it, then put the cake on top.
 6. Walk away from each other. Names at the edge of the screen show direction and distance.
@@ -48,7 +48,8 @@ Good places to try: `Cortina d'Ampezzo`, `Hoi An, Vietnam`, `Grove Street, New Y
 | Click or `P` | Point at something |
 | `E` | Wave, or blow out and light candles |
 | `1` `2` `3` | Laugh, heart, cheer |
-| `B` | Decorate: `1`-`5` choose, `R` rotate, `Enter` place, `Delete` put away |
+| `B` | Decorate: pick a set (Birthday, Picnic, Stargazing, Camping), `1`-`5` choose, `R` rotate, `Enter` place, `Delete` put away |
+| `N` | Day or night, for everyone in the room |
 | `C` | Postcard camera |
 
 Phones get a thumb stick and buttons for the same actions.
@@ -57,7 +58,8 @@ Phones get a thumb stick and buttons for the same actions.
 
 - Rooms live in the server's memory. They end when everyone leaves or the server restarts.
 - A dropped connection keeps its place for 60 seconds. If the host leaves, a guest becomes host.
-- A room holds up to 32 decorations. Tables need ground flatter than 8 degrees, so steep streets refuse them.
+- A room holds up to 32 decorations, mixed from any set. Blankets can be walked on and have things set out on them. Campfires light and go out with `E`, like candles. Tables need ground flatter than 8 degrees, so steep streets refuse them.
+- Anyone who may decorate can switch the room between day and night. The stars are the real ones over that place at ten in the evening, on today's date. The moon is only for light and is not where the real one is.
 - Added outlines never cross a road or another building. Doubtful detections, specks and duplicates are left out.
 - Mapped walls and fences open where a road or a mapped gate crosses them, and in front of any front door they stand across. A plot walled all round with no way in gets a gate in line with its door, at a driveway, or else nearest a road, all recorded as inferred.
 - A building mapped as separate parts is drawn from its parts. A part held up off the ground leaves the ground under it walkable.
@@ -99,4 +101,5 @@ For development studies, start the server with `SOMEWHERE_STUDY="hide=roofShape,
 - Building heights estimated from satellite imagery, where no map records one: [Google Open Buildings 2.5D Temporal](https://sites.research.google/gr/open-buildings/temporal/) (CC BY 4.0)
 - Vector tiles © [OpenMapTiles](https://openmaptiles.org), hosted by [OpenFreeMap](https://openfreemap.org)
 - Elevation: Mapzen / AWS Terrain Tiles (Terrarium), including SRTM, GMTED2010, ETOPO1 and 3DEP sources
+- Stars: positions, brightness and colours from [Wikidata](https://www.wikidata.org) (CC0), written once by `apps/web/scripts/stars.mts`
 - Search: [Photon](https://photon.komoot.io) on OpenStreetMap data

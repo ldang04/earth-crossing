@@ -21,6 +21,8 @@ export class Studio {
   private thumbDoll: Doll | null = null;
   private thumbs = new Map<string, string>();
   private queue: Array<{ key: string; spec: AvatarSpec; framing: Framing; done: (url: string) => void }> = [];
+  private ray = new THREE.Raycaster();
+  private lastPoke = "";
 
   constructor(private gl: THREE.WebGLRenderer, spec: AvatarSpec) {
     gl.shadowMap.enabled = true;
@@ -73,6 +75,19 @@ export class Studio {
   }
   greet() {
     this.doll.play("wave");
+  }
+  /** A tap on the doll, not a drag. Returns whether the pointer landed on them. */
+  poke(clientX: number, clientY: number, canvas: HTMLCanvasElement) {
+    const box = canvas.getBoundingClientRect();
+    this.ray.setFromCamera(new THREE.Vector2(((clientX - box.left) / box.width) * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1), this.camera);
+    if (!this.ray.intersectObject(this.doll.root, true).length) return false;
+    const kinds = ["wave", "bounce", "tilt"] as const;
+    let pick = kinds[Math.floor(Math.random() * kinds.length)];
+    if (pick === this.lastPoke) pick = kinds[(kinds.indexOf(pick) + 1 + Math.floor(Math.random() * 2)) % kinds.length];
+    this.lastPoke = pick;
+    if (pick === "bounce") this.doll.bounce(1.15);
+    else this.doll.play(pick);
+    return true;
   }
   rotate(dx: number) {
     this.turn += dx * 0.009;

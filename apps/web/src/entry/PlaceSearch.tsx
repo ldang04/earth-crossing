@@ -1,10 +1,21 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { PlaceHit } from "@somewhere/shared";
+import { SEARCH_PLACEHOLDER, matchDestinations, type Destination, type PlaceHit } from "@somewhere/shared";
 import { Arrow, Pin } from "../ui/icons.tsx";
 
 type State = "idle" | "loading" | "ready" | "empty" | "failed";
+/** A curated destination offered beside the ordinary results, never instead of them. */
+type Entry = { curated: Destination } | { hit: PlaceHit };
 
-export function PlaceSearch({ onGo }: { onGo: (place: PlaceHit) => void }) {
+const region = (() => {
+  try {
+    const names = new Intl.DisplayNames(undefined, { type: "region" });
+    return (code: string) => names.of(code) ?? code;
+  } catch {
+    return (code: string) => code;
+  }
+})();
+
+export function PlaceSearch({ onGo, onVisit }: { onGo: (place: PlaceHit) => void; onVisit?: (dest: Destination) => void }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PlaceHit[]>([]);
   const [active, setActive] = useState(-1);
@@ -33,7 +44,7 @@ export function PlaceSearch({ onGo }: { onGo: (place: PlaceHit) => void }) {
         const hits = data.results ?? [];
         setResults(hits);
         setState(hits.length ? "ready" : "empty");
-        if (wantsGo.current && hits.length === 1) onGo(hits[0]);
+        if (wantsGo.current && hits.length === 1 && !(onVisit && matchDestinations(q).length)) onGo(hits[0]);
         else if (wantsGo.current && hits.length) setNudge(true);
         wantsGo.current = false;
       } catch (error) {
@@ -47,20 +58,26 @@ export function PlaceSearch({ onGo }: { onGo: (place: PlaceHit) => void }) {
       window.clearTimeout(timer);
       abort.abort();
     };
-  }, [query, attempt]);
+  }, [query, attempt, onGo, onVisit]);
+
+  const curated: Destination[] = onVisit ? matchDestinations(query.trim()) : [];
+  const entries: Entry[] = [...curated.map((c) => ({ curated: c })), ...results.map((hit) => ({ hit }))];
+  const pick = (e: Entry) => ("curated" in e ? onVisit!(e.curated) : onGo(e.hit));
 
   /** Several places share most names, so only a clear pick starts the trip. */
   const go = () => {
-    if (active >= 0 && results[active]) onGo(results[active]);
-    else if (state === "ready" && results.length === 1) onGo(results[0]);
-    else if (state === "ready") {
+    if (active >= 0 && entries[active]) pick(entries[active]);
+    else if (state === "ready" && entries.length === 1) pick(entries[0]);
+    else if (state === "ready" || (state === "empty" && curated.length === 1)) {
+      if (curated.length === 1 && results.length === 0) return pick(entries[0]);
       setNudge(true);
       setActive(0);
     } else if (state === "loading") wantsGo.current = true;
     else if (state === "failed") setAttempt((n) => n + 1);
   };
 
-  const open = state === "ready";
+  // A failed search closes the list so the Retry offer stands alone; curated picks still show while loading or empty.
+  const open = state === "ready" || (curated.length > 0 && (state === "loading" || state === "empty"));
   return (
     <form
       className="search"
@@ -84,16 +101,16 @@ export function PlaceSearch({ onGo }: { onGo: (place: PlaceHit) => void }) {
               if (e.key === "Enter") e.preventDefault();
               return;
             }
-            if (e.key === "ArrowDown" && results.length) {
+            if (e.key === "ArrowDown" && entries.length) {
               e.preventDefault();
-              setActive((v) => (v + 1) % results.length);
-            } else if (e.key === "ArrowUp" && results.length) {
+              setActive((v) => (v + 1) % entries.length);
+            } else if (e.key === "ArrowUp" && entries.length) {
               e.preventDefault();
-              setActive((v) => (v <= 0 ? results.length - 1 : v - 1));
+              setActive((v) => (v <= 0 ? entries.length - 1 : v - 1));
             } else if (e.key === "Escape") setResults([]), setState("idle");
           }}
-          placeholder="An address, a landmark, a town"
-          aria-label="Where do you want to go?"
+          placeholder={SEARCH_PLACEHOLDER}
+          aria-label={SEARCH_PLACEHOLDER}
           role="combobox"
           aria-expanded={open}
           aria-controls={list}
@@ -106,22 +123,26 @@ export function PlaceSearch({ onGo }: { onGo: (place: PlaceHit) => void }) {
         {open && (
           <ul id={list} role="listbox" className="matches">
             {nudge && <li className="matches-note" role="presentation">Which one do you mean?</li>}
-            {results.map((r, i) => (
-              <li key={r.id} id={`${list}-${i}`} role="option" aria-selected={i === active}>
-                <button type="button" tabIndex={-1} className={i === active ? "active" : ""} onPointerMove={() => setActive(i)} onClick={() => onGo(r)}>
-                  <Pin size={18} />
-                  <span><strong>{r.label}</strong><small>{r.detail}</small></span>
-                </button>
-              </li>
-            ))}
+            {entries.map((e, i) => {
+              const key = "curated" in e ? `dest-${e.curated.id}` : e.hit.id;
+              const label = "curated" in e ? e.curated.label : e.hit.label;
+              const detail = "curated" in e ? `${e.curated.site} · ${region(e.curated.countryCode)}` : e.hit.detail;
+              return (
+                <li key={key} id={`${list}-${i}`} role="option" aria-selected={i === active}>
+                  <button type="button" tabIndex={-1} className={`${i === active ? "active" : ""} ${"curated" in e ? "pc-curated" : ""}`} onPointerMove={() => setActive(i)} onClick={() => pick(e)}>
+                    <Pin size={18} />
+                    <span><strong>{label}</strong><small>{detail}</small></span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
       <p className="hint" role="status">
         {state === "loading" && "Looking around the world…"}
-        {state === "empty" && "Nothing by that name. Try adding a city or country."}
+        {state === "empty" && curated.length === 0 && "Nothing by that name. Try adding a city or country."}
         {state === "failed" && <>The search didn’t get through. <button type="button" className="textlink" onClick={() => setAttempt((n) => n + 1)}>Retry</button></>}
-        {state === "idle" && "Anywhere on Earth. Coordinates like 35.0037, 135.7788 work too."}
       </p>
     </form>
   );

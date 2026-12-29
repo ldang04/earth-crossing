@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import {
-  CODE_ALPHABET, CollisionWorld, EMOTE_KINDS, MAX_PLAYERS, PROP_KINDS, TICK, chunkCoord, chunkKey, judge, sanitizeAvatar, sanitizeName, solidCircles, stepMovement, worldPose,
-  type AvatarSpec, type ClientMessage, type EmoteKind, type MoveState, type PhotoState, type PlayerInfo, type Prop, type ServerMessage, type Shot, type WorldOrigin, type WorldPins,
+  CODE_ALPHABET, CollisionWorld, EMOTE_KINDS, MAX_PLAYERS, PROP_KINDS, PROP_SPECS, TICK, chunkCoord, chunkKey, judge, sanitizeAvatar, sanitizeName, solidCircles, stepMovement, worldPose,
+  type AvatarSpec, type Arrival, type ClientMessage, type EmoteKind, type MoveState, type PhotoState, type PlayerInfo, type Prop, type ServerMessage, type Shot, type WorldOrigin, type WorldPins,
 } from "@somewhere/shared";
 import type { BuildChunk } from "./collision.ts";
 
@@ -52,6 +52,7 @@ export class Room {
   readonly world = new CollisionWorld();
   host = "";
   together = true;
+  night = false;
   photo: PhotoState | null = null;
   private loading = new Set<string>();
   private retryAt = new Map<string, number>();
@@ -60,7 +61,7 @@ export class Room {
   private lastSnap = 0;
   private waiting: Array<() => void> = [];
 
-  constructor(readonly code: string, readonly origin: WorldOrigin, readonly pins: WorldPins, private build: BuildChunk, private now: () => number = Date.now) {
+  constructor(readonly code: string, readonly origin: WorldOrigin, readonly pins: WorldPins, private build: BuildChunk, private now: () => number = Date.now, readonly arrival: Arrival | null = null) {
     this.lastTick = now();
   }
 
@@ -82,8 +83,8 @@ export class Room {
     p.send?.({
       t: "welcome", you: p.id, token: p.token, code: this.code, origin: this.origin, pins: this.pins,
       spawn: p.here ? null : host && host !== p ? { x: host.s.x, z: host.s.z, yaw: host.s.yaw } : null,
-      state: p.here ? { ...p.s } : null, epoch: p.epoch, players: [...this.players.values()].map((q) => this.info(q)),
-      props: [...this.props.values()], together: this.together, photo: this.photo, now: this.now(),
+      arrival: this.arrival, state: p.here ? { ...p.s } : null, epoch: p.epoch, players: [...this.players.values()].map((q) => this.info(q)),
+      props: [...this.props.values()], together: this.together, night: this.night, photo: this.photo, now: this.now(),
     });
   }
 
@@ -259,6 +260,8 @@ export class Room {
         const m = p.queue.shift()!;
         for (const [mx, mz, jog, n] of m.runs) {
           const input = { mx: mx / 127, mz: mz / 127, jog: jog === 1 };
+          // Walking off ends a held pose. Steps still queued from just before it do not.
+          if (p.pose && (mx || mz) && now - p.emoteAt > 250) p.pose = null;
           for (let i = 0; i < n && p.budget >= 1; i++, p.budget--) stepMovement(p.s, input, this.world, this.solids);
         }
         acked = m.seq;
@@ -276,12 +279,11 @@ export class Room {
   private shutter() {
     const photo = { ...this.photo!, countAt: null };
     this.photo = null;
-    const fallback: EmoteKind[] = ["peace", "wave", "cheer", "heart"];
-    const p = photo.joined.flatMap((pid, i) => {
+    const p = photo.joined.flatMap((pid) => {
       const q = this.players.get(pid);
-      return q?.here ? [[q.id, q.s.x, q.s.z, q.s.yaw, q.pose ?? fallback[i % 4]] as [string, number, number, number, EmoteKind]] : [];
+      return q?.here ? [[q.id, q.s.x, q.s.z, q.s.yaw, q.pose, Math.hypot(q.s.vx, q.s.vz)] as [string, number, number, number, EmoteKind | null, number]] : [];
     });
-    this.all({ t: "shutter", photo, p });
+    this.all({ t: "shutter", now: this.now(), photo, p });
     this.all({ t: "photo", photo: null });
   }
 
@@ -352,7 +354,7 @@ export class Room {
       }
       case "candles": {
         const prop = this.props.get(m.id);
-        if (!prop || prop.kind !== "cake" || typeof m.lit !== "boolean" || prop.lit === m.lit) return;
+        if (!prop || !PROP_SPECS[prop.kind].fire || typeof m.lit !== "boolean" || prop.lit === m.lit) return;
         const at = worldPose(prop, this.props);
         if (Math.hypot(at.x - p.s.x, at.z - p.s.z) > 4) return;
         prop.lit = m.lit;
@@ -363,6 +365,12 @@ export class Room {
         if (p.id !== this.host) return;
         this.together = m.on === true;
         this.all({ t: "together", on: this.together });
+        return;
+      case "night":
+        // The sky keeps still while a picture is being counted down, so the card matches the frame.
+        if (!this.mayDecorate(p) || typeof m.on !== "boolean" || m.on === this.night || this.photo?.countAt) return;
+        this.night = m.on;
+        this.all({ t: "night", on: this.night, by: p.id });
         return;
       case "photo":
         return this.onPhoto(p, m);
@@ -392,7 +400,7 @@ export class Room {
     } else if (m.act === "decline") {
       if (!mine) this.unphoto(p);
     } else if (m.act === "count") {
-      if (mine && photo.countAt === null) tell({ ...photo, countAt: this.now() + COUNT_MS });
+      if (mine && photo.countAt === null) tell({ ...photo, shot: cleanShot(m.shot) ?? photo.shot, countAt: this.now() + COUNT_MS });
     } else if (m.act === "cancel" && mine) tell(null);
   }
 }

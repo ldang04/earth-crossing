@@ -1,8 +1,20 @@
 import { span } from "./geo.ts";
 import type { CollisionWorld } from "./collisionWorld.ts";
 
-export const PROP_KINDS = ["table", "cake", "balloons", "gift", "bunting"] as const;
+export const PROP_KINDS = [
+  "table", "cake", "balloons", "gift", "bunting",
+  "blanket", "basket", "watermelon", "lemonade", "parasol",
+  "telescope", "quilt", "moon", "cocoa", "garland",
+  "tent", "campfire", "log", "lantern", "marshmallows",
+] as const;
 export type PropKind = (typeof PROP_KINDS)[number];
+/** What the tray offers together. Every kind belongs to exactly one set, and sets can be mixed freely in a room. */
+export const PROP_SETS: ReadonlyArray<{ id: string; label: string; kinds: readonly PropKind[] }> = [
+  { id: "birthday", label: "Birthday", kinds: ["table", "cake", "balloons", "gift", "bunting"] },
+  { id: "picnic", label: "Picnic", kinds: ["blanket", "basket", "watermelon", "lemonade", "parasol"] },
+  { id: "stargazing", label: "Stargazing", kinds: ["telescope", "quilt", "moon", "cocoa", "garland"] },
+  { id: "camping", label: "Camping", kinds: ["tent", "campfire", "log", "lantern", "marshmallows"] },
+];
 export const MAX_PROPS = 32;
 /** How far from their feet somebody can set a thing down. */
 export const PLACE_REACH = 4.5;
@@ -20,17 +32,42 @@ export type Prop = {
   /** The table this stands on. One level only. */
   parent: string | null;
   by: string;
-  /** Candles, for cakes. */
+  /** Whether it is burning, for cakes and campfires. */
   lit: boolean;
 };
 
-type Spec = { radius: number; ground: boolean; tabletop: boolean; solid: Array<[number, number, number]>; label: string };
+type Spec = {
+  radius: number; ground: boolean; tabletop: boolean; solid: Array<[number, number, number]>; label: string;
+  /** Lies flat: people walk on it, and other things can be set out on top. */
+  rug?: true;
+  /** Two posts with something strung between them. Only the posts take up ground. */
+  strung?: true;
+  /** Wide enough that it has to lean with the ground. */
+  leans?: true;
+  /** Can be lit and put out. */
+  fire?: true;
+};
 export const PROP_SPECS: Record<PropKind, Spec> = {
   table: { radius: 1.05, ground: true, tabletop: false, solid: [[0, 0, 0.82]], label: "Table" },
-  cake: { radius: 0.37, ground: false, tabletop: true, solid: [], label: "Cake" },
+  cake: { radius: 0.37, ground: false, tabletop: true, solid: [], label: "Cake", fire: true },
   balloons: { radius: 0.18, ground: true, tabletop: true, solid: [[0, 0, 0.14]], label: "Balloons" },
   gift: { radius: 0.27, ground: true, tabletop: true, solid: [[0, 0, 0.26]], label: "Gift" },
-  bunting: { radius: 0.16, ground: true, tabletop: false, solid: [[-1.7, 0, 0.1], [1.7, 0, 0.1]], label: "Bunting" },
+  bunting: { radius: 0.16, ground: true, tabletop: false, solid: [[-1.7, 0, 0.1], [1.7, 0, 0.1]], label: "Bunting", strung: true },
+  blanket: { radius: 1.15, ground: true, tabletop: false, solid: [], label: "Blanket", rug: true, leans: true },
+  basket: { radius: 0.32, ground: true, tabletop: true, solid: [[0, 0, 0.27]], label: "Basket" },
+  watermelon: { radius: 0.32, ground: true, tabletop: true, solid: [[0, 0, 0.26]], label: "Watermelon" },
+  lemonade: { radius: 0.26, ground: true, tabletop: true, solid: [[0, 0, 0.22]], label: "Lemonade" },
+  parasol: { radius: 0.3, ground: true, tabletop: false, solid: [[0, 0, 0.22]], label: "Parasol" },
+  telescope: { radius: 0.55, ground: true, tabletop: false, solid: [[0, 0, 0.42]], label: "Telescope" },
+  quilt: { radius: 1.2, ground: true, tabletop: false, solid: [], label: "Star quilt", rug: true, leans: true },
+  moon: { radius: 0.24, ground: true, tabletop: true, solid: [[0, 0, 0.2]], label: "Moon lamp" },
+  cocoa: { radius: 0.28, ground: true, tabletop: true, solid: [[0, 0, 0.24]], label: "Cocoa" },
+  garland: { radius: 0.16, ground: true, tabletop: false, solid: [[-1.7, 0, 0.1], [1.7, 0, 0.1]], label: "Star garland", strung: true },
+  tent: { radius: 1.45, ground: true, tabletop: false, solid: [[0, -0.75, 0.8], [0, 0, 0.85], [0, 0.7, 0.8]], label: "Tent", leans: true },
+  campfire: { radius: 0.55, ground: true, tabletop: false, solid: [[0, 0, 0.5]], label: "Campfire", fire: true },
+  log: { radius: 0.7, ground: true, tabletop: false, solid: [[-0.42, 0, 0.22], [0, 0, 0.22], [0.42, 0, 0.22]], label: "Log seat" },
+  lantern: { radius: 0.18, ground: true, tabletop: true, solid: [[0, 0, 0.15]], label: "Lantern" },
+  marshmallows: { radius: 0.24, ground: true, tabletop: true, solid: [[0, 0, 0.18]], label: "Marshmallows" },
 };
 
 export type PropPose = { x: number; z: number; yaw: number };
@@ -74,7 +111,7 @@ export function footprint(kind: PropKind, pose: PropPose, pad = false): Array<[n
   const spec = PROP_SPECS[kind];
   const c = Math.cos(pose.yaw);
   const s = Math.sin(pose.yaw);
-  const parts = pad && kind !== "bunting" ? [[0, 0, spec.radius]] : spec.solid;
+  const parts = pad && !spec.strung ? [[0, 0, spec.radius]] : spec.solid;
   return parts.map(([x, z, r]) => [pose.x + c * x + s * z, pose.z - s * x + c * z, r]);
 }
 
@@ -132,10 +169,11 @@ export function judge(world: CollisionWorld, props: ReadonlyMap<string, Prop>, w
     if (world.blocked(x, z, r + 0.05)) return fail("wall");
   }
   for (const o of others) {
-    if (o.parent) continue;
+    // A rug only competes with other rugs.
+    if (o.parent || Boolean(PROP_SPECS[o.kind].rug) !== Boolean(spec.rug)) continue;
     for (const [ox, oz, or] of footprint(o.kind, o, true)) for (const [x, z, r] of circles) if (span(ox - x, oz - z) < or + r) return fail("occupied");
   }
-  for (const p of people) for (const [x, z, r] of circles) if (span(p.x - x, p.z - z) < r + 0.3) return fail("person");
+  if (!spec.rug) for (const p of people) for (const [x, z, r] of circles) if (span(p.x - x, p.z - z) < r + 0.3) return fail("person");
   if (!want.id && props.size >= MAX_PROPS) return fail("full");
   return { ok: true, reason: null, prop, pose };
 }

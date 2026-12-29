@@ -222,16 +222,20 @@ export async function fetchTileFeatures(
   origin: WorldOrigin,
   template?: string,
 ): Promise<OsmFeature[]> {
-  const key = `${TILE_ZOOM}/${tx}/${ty}/${origin.lat.toFixed(5)}/${origin.lon.toFixed(5)}`;
+  const tileTemplate = template ?? (await discoverTileTemplate());
+  // The edition is part of the key: the room server outlives rooms, and two rooms may be pinned to different maps.
+  const key = `${tileTemplate}/${tx}/${ty}/${origin.lat.toFixed(5)}/${origin.lon.toFixed(5)}`;
   const cached = tileCache.get(key);
   if (cached) return cached;
   const pending = tileInflight.get(key);
   if (pending) return pending;
 
   const task = (async () => {
-    const tileTemplate = template ?? (await discoverTileTemplate());
     const url = tileTemplate.replace("{z}", String(TILE_ZOOM)).replace("{x}", String(tx)).replace("{y}", String(ty));
-    const bytes = await fetchBytes(url);
+    // Editions are dated and never change, so a URL is as good as a checksum. The one doubtful answer is an empty one,
+    // which would quietly build a street with nothing on it: ask again, past every cache, before believing it.
+    let bytes = await fetchBytes(url);
+    if (bytes.byteLength === 0) bytes = await fetchBytes(url, { fresh: true });
     const tile = new VectorTile(new PbfReader(new Uint8Array(bytes)));
     const features: OsmFeature[] = [];
     for (const layerName of ["building", "transportation", "water", "waterway", "park", "landcover", "landuse", "poi", "transportation_name"]) {

@@ -1,60 +1,9 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { TABLE_TOP, type PropKind } from "@somewhere/shared";
-import { NOISE } from "./glsl.ts";
+import { LAMPLIGHT, NOISE } from "./glsl.ts";
 import { uniforms } from "./materials.ts";
-
-/** Surface treatments, all drawn by one material so a decoration is a single draw. */
-const S = { plain: 0, gingham: 1, stripes: 2, frosting: 3, gloss: 4, wood: 5, paper: 6, berry: 7 } as const;
-type Surface = (typeof S)[keyof typeof S];
-
-const RED = "#C93B30";
-const CREAM = "#FFF4E2";
-const WOOD = "#A56A3E";
-
-class Build {
-  private parts: THREE.BufferGeometry[] = [];
-  add(geometry: THREE.BufferGeometry, color: string, surface: Surface, place: { p?: [number, number, number]; r?: [number, number, number]; s?: [number, number, number] | number } = {}, sway: number | ((x: number, y: number, z: number) => number) = 0) {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry;
-    const n = g.getAttribute("position").count;
-    const uv = g.getAttribute("uv");
-    const s = place.s ?? 1;
-    g.applyMatrix4(new THREE.Matrix4().compose(
-      new THREE.Vector3(...(place.p ?? [0, 0, 0])),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(...(place.r ?? [0, 0, 0]))),
-      typeof s === "number" ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s),
-    ));
-    const c = new THREE.Color(color);
-    const color3 = new Float32Array(n * 3);
-    const fx = new Float32Array(n * 4);
-    const pos = g.getAttribute("position");
-    for (let i = 0; i < n; i++) {
-      color3.set([c.r, c.g, c.b], i * 3);
-      fx.set([uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0, surface, typeof sway === "number" ? sway : sway(pos.getX(i), pos.getY(i), pos.getZ(i))], i * 4);
-    }
-    const out = new THREE.BufferGeometry();
-    out.setAttribute("position", pos);
-    out.setAttribute("normal", g.getAttribute("normal"));
-    out.setAttribute("color", new THREE.BufferAttribute(color3, 3));
-    out.setAttribute("aFx", new THREE.BufferAttribute(fx, 4));
-    this.parts.push(out);
-    return this;
-  }
-  done() {
-    return mergeGeometries(this.parts);
-  }
-}
-
-const box = (w: number, h: number, d: number, r = 0.02) => {
-  const shape = new THREE.Shape();
-  const x = w / 2 - r;
-  const y = h / 2 - r;
-  shape.moveTo(-x, -y).lineTo(x, -y).lineTo(x, y).lineTo(-x, y).closePath();
-  const g = new THREE.ExtrudeGeometry(shape, { depth: d - r * 2, bevelSize: r, bevelThickness: r, bevelSegments: 2, curveSegments: 1 });
-  g.translate(0, 0, -(d - r * 2) / 2);
-  return g;
-};
-const lathe = (points: Array<[number, number]>, seg = 40) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), seg);
+import { OUTDOORS } from "./outdoorProps.ts";
+import { Build, CREAM, RED, S, WOOD, box, lathe, type Surface } from "./propKit.ts";
 
 function table() {
   const b = new Build();
@@ -189,7 +138,7 @@ function bunting() {
   return b.done();
 }
 
-const MAKERS: Record<PropKind, () => THREE.BufferGeometry> = { table, cake, balloons, gift, bunting };
+const MAKERS: Record<PropKind, () => THREE.BufferGeometry> = { table, cake, balloons, gift, bunting, ...OUTDOORS };
 const made = new Map<PropKind, THREE.BufferGeometry>();
 export function propGeometry(kind: PropKind) {
   let g = made.get(kind);
@@ -199,14 +148,16 @@ export function propGeometry(kind: PropKind) {
 
 function dress(m: THREE.MeshStandardMaterial) {
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = uniforms.uTime;
+    const { uTime, uNight, uLamp, uLampTint } = uniforms;
+    Object.assign(shader.uniforms, { uTime, uNight, uLamp, uLampTint });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 aFx; varying vec4 vFx; varying vec3 vObj; uniform float uTime;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 aFx; varying vec4 vFx; varying vec3 vObj; varying vec3 vWp; uniform float uTime;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         vFx = aFx; vObj = position; float ph = modelMatrix[3].x + modelMatrix[3].z + position.x * 1.7;
         transformed.z += sin(uTime * 1.7 + ph) * aFx.w * .16; transformed.x += sin(uTime * 1.1 + ph * .6) * aFx.w * .09;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec4 vFx; varying vec3 vObj; ${NOISE}
+      .replace("#include <common>", `#include <common>\nvarying vec4 vFx; varying vec3 vObj; varying vec3 vWp; ${NOISE}${LAMPLIGHT}
         float band(float x){ float w = fwidth(x) * .7 + .001; float f = fract(x); return smoothstep(.5 - w, .5 + w, f) - smoothstep(1. - w, 1., f) + (1. - smoothstep(0., w, f)); }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         float kind = floor(vFx.z + .5);
@@ -215,15 +166,24 @@ function dress(m: THREE.MeshStandardMaterial) {
         else if (kind == 3.) diffuseColor.rgb *= .95 + .07 * vnoise(vObj.xy * 60. + vObj.z * 40.);
         else if (kind == 5.) diffuseColor.rgb *= .78 + .36 * fbm(vec2(vFx.x * 34., vFx.y * 5.) + vObj.xz * 3.);
         else if (kind == 6.) diffuseColor.rgb *= .9 + .16 * fbm(vObj.xy * 40. + vObj.z * 31.);
-        else if (kind == 7.) { vec2 q = vec2(atan(vObj.x, vObj.z) * 9. + vFx.x * 26., vFx.y * 9.); vec2 c = fract(q + vec2(step(1., mod(q.y, 2.)) * .5, 0.)) - .5; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .72, .38), smoothstep(.17, .1, length(c * vec2(1.6, 1.)))); }`)
+        else if (kind == 7.) { vec2 q = vec2(atan(vObj.x, vObj.z) * 9. + vFx.x * 26., vFx.y * 9.); vec2 c = fract(q + vec2(step(1., mod(q.y, 2.)) * .5, 0.)) - .5; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .72, .38), smoothstep(.17, .1, length(c * vec2(1.6, 1.)))); }
+        else if (kind == 8.) diffuseColor.rgb *= .84 + .3 * fbm(vObj.xy * 9. + vObj.z * 5.);
+        else if (kind == 9.) { vec2 q = vFx.xy / .3; vec2 id = floor(q); vec2 c = fract(q) - .5 - (h22(id) - .5) * .34; float pick = h21(id + 3.); float a = atan(c.x, c.y) + pick * 6.; float size = mix(.13, .3, h21(id + 8.));
+          float tip = abs(fract(a * 5. / 6.2832) - .5) * 2.; float edge = size * mix(.46, 1., tip * tip); float w = fwidth(q.x) + .012; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .66, .22), smoothstep(edge + w, edge - w, length(c)) * step(.22, pick));
+          vec2 seam = abs(fract(vFx.xy / .6) - .5); diffuseColor.rgb *= 1. - .22 * smoothstep(.482, .5, max(seam.x, seam.y)); diffuseColor.rgb *= .94 + .1 * vnoise(vFx.xy * 120.); }
+        else if (kind == 10.) { vec2 q = vec2(atan(vObj.x, vObj.z) * 11., vObj.y / .034); q.x += .5 * mod(floor(q.y), 2.); vec2 f = fract(q) - .5; float strand = sqrt(max(0., 1. - 3.6 * f.y * f.y)) * (1. - .55 * smoothstep(.34, .5, abs(f.x))); diffuseColor.rgb *= .5 + .62 * strand + .12 * h21(floor(q)); }`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = kind == 4. ? .22 : kind == 7. ? .38 : kind == 3. ? .62 : .92;")
-      .replace("#include <fog_fragment>", `float nv = max(dot(normalize(vViewPosition), normal), 0.); float rim = pow(1. - nv, 2.4);
-        gl_FragColor.rgb += diffuseColor.rgb * vec3(1., .86, .7) * rim * (kind == 4. ? .75 : .3); if (kind == 3.) gl_FragColor.rgb += vec3(.05, .035, .025);`);
+      .replace("#include <fog_fragment>", `if (kind == 8.) gl_FragColor.rgb = diffuseColor.rgb * mix(1.45, 2.3, uNight); else if (uNight > .01) gl_FragColor.rgb += diffuseColor.rgb * lamplight(vWp, inverseTransformDirection(normal, viewMatrix));
+        float nv = max(dot(normalize(vViewPosition), normal), 0.); float rim = pow(1. - nv, 2.4);
+        gl_FragColor.rgb += diffuseColor.rgb * vec3(1., .86, .7) * rim * (kind == 4. ? .75 : .3) * mix(1., .16, uNight); if (kind == 3.) gl_FragColor.rgb += vec3(.05, .035, .025) * (1. - uNight);`);
   };
   m.customProgramCacheKey = () => "decor";
   return m;
 }
 export const propMaterial = dress(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.92 }));
+
+/** Cloth on the ground. Roads and squares are drawn a touch forward of the land, so cloth has to be drawn forward of them. */
+export const rugMaterial = dress(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -16 }));
 
 /** A place that cannot take the prop: tomato stripes, unmistakable without relying on hue alone. */
 export const refusedMaterial = new THREE.ShaderMaterial({
@@ -232,17 +192,20 @@ export const refusedMaterial = new THREE.ShaderMaterial({
   fragmentShader: "varying vec3 n; varying vec3 v; void main(){ float s = step(.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 16.)); float l = .75 + .25 * abs(dot(normalize(n), normalize(v))); gl_FragColor = vec4(mix(vec3(.72, .09, .05), vec3(1., .82, .74), s) * l, .72); }",
 });
 
-/** Three little flames with a warm halo. */
-export function flames() {
+const LOGFIRE: Array<[x: number, y: number, z: number, size: number]> = [[0, 0.46, 0, 1.05], [-0.15, 0.36, 0.09, 0.72], [0.16, 0.38, 0.05, 0.78], [0.02, 0.32, -0.15, 0.7], [0.03, 0.3, 0.18, 0.56]];
+
+/** Little flames with a warm halo, over the candles of a cake or the logs of a campfire. */
+export function flames(kind: PropKind = "cake") {
   const g = new THREE.Group();
   const flame = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime: uniforms.uTime },
     vertexShader: "varying vec2 v; varying float ph; uniform float uTime; void main(){ v = uv * 2. - 1.; ph = modelMatrix[3].x * 9. + modelMatrix[3].z * 7.; vec4 c = modelViewMatrix * vec4(0., 0., 0., 1.); float f = 1. + .1 * sin(uTime * 13. + ph); c.xy += position.xy * vec2(1., f); gl_Position = projectionMatrix * c; }",
     fragmentShader: "varying vec2 v; varying float ph; uniform float uTime; void main(){ vec2 q = v * 3.2; q.x += sin(uTime * 9. + ph) * .12 * max(q.y, 0.); float w = .42 * sqrt(clamp((q.y + .75) / 1.1, 0., 1.)) * smoothstep(1.35, -.2, q.y); float core = smoothstep(w, w * .35, abs(q.x)) * step(-.75, q.y); float halo = exp(-dot(v, v) * 5.) * .34; vec3 c = mix(vec3(2.6, 1.0, .22), vec3(3., 2.3, 1.1), smoothstep(.5, -.5, q.y)) * core + vec3(1., .55, .2) * halo; c *= 1. - smoothstep(.8, 1., length(v)); float al = clamp(max(c.r, c.g), .001, 1.); gl_FragColor = vec4(c / al, al); }",
   });
-  for (const [x, , z] of CANDLES) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), flame);
-    m.position.set(x, 0.55, z);
+  const spots = kind === "campfire" ? LOGFIRE : CANDLES.map(([x, , z]) => [x, 0.55, z, 0.34] as const);
+  for (const [x, y, z, size] of spots) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), flame);
+    m.position.set(x, y, z);
     m.frustumCulled = false;
     m.renderOrder = 6;
     g.add(m);

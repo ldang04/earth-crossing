@@ -15,7 +15,7 @@ function world(patch: Partial<CollisionPayload> = {}) {
   const w = new CollisionWorld();
   w.add({
     cx: 0, cz: 0, heights: new Float32Array((GROUND_SEGS + 1) ** 2), waterHeights: null, buildings: [square(20, 20, 2)], waters: [],
-    circles: new Float32Array([40, 40, 0.2]), doors: new Float32Array(), bridges: new Float32Array(), roads: [], ...patch,
+    circles: new Float32Array([40, 40, 0.2]), doors: new Float32Array(), bridges: new Float32Array(), decks: new Float32Array(), maxSlope: 0, roads: [], ...patch,
   });
   return w;
 }

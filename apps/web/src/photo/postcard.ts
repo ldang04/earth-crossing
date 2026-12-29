@@ -7,6 +7,9 @@ export const RATIO = 16 / 9;
 export const frameShare = (w: number, h: number) => Math.min(0.8, (w * 0.94) / RATIO / h);
 export const scaleFov = (fov: number, k: number) => THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) * k));
 
+/** How much of the miniature blur a postcard gets. The live frame shows the same. */
+export const BLUR = 0.42;
+
 export type Postcard = { url: string; width: number; height: number; name: string };
 
 /** Renders the real place at full size, away from the screen, so nothing of the interface can be in it. */
@@ -39,10 +42,10 @@ export async function develop(gl: THREE.WebGLRenderer, scene: THREE.Scene, shot:
   }
   const blob = await new Promise<Blob | null>((ok) => picture!.toBlob(ok, "image/png"));
   if (!blob) throw new Error("no picture");
-  const slug = label.normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "somewhere";
+  const slug = label.normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "planet-crossing";
   const now = new Date();
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
-  return { url: URL.createObjectURL(blob), width: w, height: h, name: `somewhere-${slug}-${day}.png` };
+  return { url: URL.createObjectURL(blob), width: w, height: h, name: `planet-crossing-${slug}-${day}.png` };
 }
 
 function expose(gl: THREE.WebGLRenderer, scene: THREE.Scene, shot: Shot, w: number, h: number): HTMLCanvasElement | null {
@@ -56,7 +59,7 @@ function expose(gl: THREE.WebGLRenderer, scene: THREE.Scene, shot: Shot, w: numb
     pipeline.setSize(w, h);
     gl.getContext().getError();
     const focus = camera.position.distanceTo(new THREE.Vector3(shot.tx, shot.ty, shot.tz));
-    pipeline.render(scene, camera, { blur: 0.42, focus, filter: shot.filter }, out);
+    pipeline.render(scene, camera, { blur: BLUR, focus, filter: shot.filter }, out);
     if (gl.getContext().getError()) return null;
     const px = new Uint8Array(w * h * 4);
     gl.readRenderTargetPixels(out, 0, 0, w, h, px);

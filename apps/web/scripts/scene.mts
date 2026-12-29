@@ -1,0 +1,84 @@
+// Usage, from apps/web: ../server/node_modules/.bin/tsx scripts/scene.mts <recordId> <outDir> [shotName…]
+// Photographs an authored landmark from cameras given in its own frame (scripts/fixtures/shots.json). It opens the place
+// by plain coordinates, never through the launcher, so it also proves a record is found by where it is.
+// NIGHT=1 takes the same pictures by starlight and leaves the thumbnails alone.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chromium } from "@playwright/test";
+import { createOrigin, project } from "@somewhere/shared";
+import { RECORDS } from "@somewhere/scenes";
+
+type Shot = { eye: number[]; look: number[]; fov: number; size?: [number, number]; home?: number[]; thumbnail?: string };
+const [id, out, ...only] = process.argv.slice(2);
+const site = process.env.SITE ?? "http://localhost:5173/";
+const record = RECORDS.find((r) => r.id === id);
+if (!record) throw new Error(`no record called ${id}: ${RECORDS.map((r) => r.id).join(", ")}`);
+const shots = (JSON.parse(readFileSync(new URL("./fixtures/shots.json", import.meta.url), "utf8")) as Record<string, Record<string, Shot>>)[id];
+mkdirSync(out, { recursive: true });
+
+const browser = await chromium.launch({ channel: "chromium", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+page.on("pageerror", (e) => console.log("PAGEERROR", e.message));
+page.on("console", (m) => m.type() === "error" && console.log("CONSOLE", m.text().slice(0, 400)));
+// tsx names inner functions through a helper the page does not have.
+await page.addInitScript("globalThis.__name = (f) => f");
+await page.goto(site);
+await page.getByRole("combobox").fill(`${record.anchor.lat}, ${record.anchor.lon}`);
+const first = page.locator(".matches button").first();
+await first.waitFor({ timeout: 25000 });
+await first.click();
+await page.waitForFunction(() => (window as any).__game?.ready, null, { timeout: 120000 });
+await page.waitForFunction(() => (window as any).__game.streamer.chunks.size >= 9, null, { timeout: 120000 });
+await page.addStyleTag({ content: ".hud, .markers, .play > :not(:has(canvas)):not(canvas) { visibility: hidden !important }" });
+const origin = await page.evaluate(() => (window as any).__game.streamer.origin);
+const at = project(createOrigin(origin.lat, origin.lon, ""), record.anchor.lat, record.anchor.lon);
+const t = (record.turnDeg * Math.PI) / 180;
+const world = ([x, y, z]: number[]) => [at.x + x * Math.cos(t) - z * Math.sin(t), y + record.datum - origin.elevation0, at.z + x * Math.sin(t) + z * Math.cos(t)];
+console.log("found:", await page.evaluate(() => [...new Set([...(window as any).__game.streamer.chunks.values()].flatMap((c: any) => c.landmarks))]));
+
+const night = process.env.NIGHT === "1";
+if (night) await page.evaluate(() => {
+  const g = (window as any).__game;
+  g.turnSky = () => {};
+  g.diorama.night.set(1);
+});
+
+for (const [name, shot] of Object.entries(shots)) {
+  if (only.length && !only.includes(name)) continue;
+  const [width, height] = shot.size ?? [1280, 800];
+  await page.setViewportSize({ width, height });
+  await page.evaluate(({ eye, look, fov, home }) => {
+    const g = (window as any).__game;
+    g.arrival = null;
+    for (const s of [g.state, g.prev]) Object.assign(s, { x: home[0], z: home[2], vx: 0, vz: 0 });
+    g.rig.update = (_: number, camera: any) => {
+      g.doll.root.visible = false;
+      g.rig.focus.set(...look);
+      camera.position.set(...eye);
+      camera.lookAt(...look);
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    };
+    g.__draw ??= g.diorama.update.bind(g.diorama);
+    const far = Math.hypot(eye[0] - look[0], eye[1] - look[1], eye[2] - look[2]);
+    // Always the same clouds, so pictures taken on different days can be compared.
+    g.diorama.update = (dt: number, focus: any, camera: any) => g.__draw(dt, focus, camera, Math.min(90, Math.max(24, far * 0.9)), false, 12000);
+    Object.defineProperty(g.look, "blur", { get: () => 0.04, set: () => {}, configurable: true });
+  }, { eye: world(shot.eye), look: world(shot.look), fov: shot.fov, home: world(shot.home ?? [0, 0, 0]) });
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${out}/${name}.png` });
+  if (shot.thumbnail && !night) {
+    const png = (await page.screenshot()).toString("base64");
+    const webp = await page.evaluate(async (data) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${data}`;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 512;
+      canvas.getContext("2d")!.drawImage(img, 0, 0, 512, 512);
+      return canvas.toDataURL("image/webp", 0.88).split(",")[1];
+    }, png);
+    writeFileSync(new URL(`../public/destinations/${shot.thumbnail}.webp`, import.meta.url), Buffer.from(webp, "base64"));
+  }
+  console.log("shot", name);
+}
+await browser.close();

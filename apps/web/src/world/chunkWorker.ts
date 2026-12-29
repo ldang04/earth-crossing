@@ -3,7 +3,7 @@ import type { WorldOrigin, WorldPins } from "@somewhere/shared";
 
 export type WorkerRequest =
   | { type: "chunk"; id: number; cx: number; cz: number; origin: WorldOrigin; pins: WorldPins }
-  | { type: "far"; id: number; x: number; z: number; origin: WorldOrigin };
+  | { type: "relief"; id: number; ring: "far" | "mid"; x: number; z: number; size: number; zoom: number; origin: WorldOrigin };
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -16,8 +16,8 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       const payload = await buildChunk(m.cx, m.cz, m.origin);
       scope.postMessage({ type: "chunk", id: m.id, payload }, transferListFor(payload));
     } else {
-      const heights = await buildFarRelief(m.origin, m.x, m.z);
-      scope.postMessage({ type: "far", id: m.id, x: m.x, z: m.z, heights }, [heights.buffer]);
+      const heights = await buildFarRelief(m.origin, m.x, m.z, m.size, m.zoom);
+      scope.postMessage({ type: "relief", id: m.id, ring: m.ring, x: m.x, z: m.z, size: m.size, heights }, [heights.buffer]);
     }
   } catch (error) {
     scope.postMessage({ type: "error", id: m.id, error: error instanceof Error ? error.message : String(error) });

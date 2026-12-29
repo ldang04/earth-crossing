@@ -77,6 +77,12 @@ export type CollisionPayload = {
   waters: WaterCollider[];
   /** x, z, radius triples for trunks, lamps and other street furniture. */
   circles: Float32Array;
+  /** Raised walkable levels and ramps: ax, az, bx, bz, halfWidth, height at a, height at b. */
+  decks: Float32Array;
+  /** Low roofs over a walk, laid out like decks: the height is their underside. A low camera stays beneath them. */
+  covers?: Float32Array;
+  /** Ground steeper than this rise per metre is a cliff here. 0 where every slope is walkable. */
+  maxSlope: number;
   /** Front doors as x, z a step outside the threshold. Decorations keep clear of them. */
   doors: Float32Array;
   /** ax, az, bx, bz, halfWidth for decks that carry a walker across water. */
@@ -114,6 +120,10 @@ export type ChunkPayload = CollisionPayload & {
   streets: StreetName[];
   regionId: string;
   buildingCount: number;
+  /** Authored landmarks reaching into this chunk, as id@version. */
+  landmarks: string[];
+  /** World height of authored still water drawn here, which mirrors what stands around it. */
+  still?: number;
   /** Per attribute, how many buildings rest on observed, estimated, inferred or default values. */
   evidence: Record<string, Record<string, number>>;
   /** Buildings missing from the basemap that another open survey supplied, and why others were turned away. */

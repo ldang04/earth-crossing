@@ -77,7 +77,7 @@ for (const [query, shots] of byPlace) {
           camera.updateProjectionMatrix();
         };
         g.__draw ??= g.diorama.update.bind(g.diorama);
-        g.diorama.update = (dt, focus, camera, _reach, _high) => g.__draw(dt, focus, camera, 120, false);
+        g.diorama.update = (dt, focus, camera, _reach, _high) => g.__draw(dt, focus, camera, 120, false, 12000);
         window.__mode?.(view.mode ?? "final");
       }, v);
       await page.waitForTimeout(2500);

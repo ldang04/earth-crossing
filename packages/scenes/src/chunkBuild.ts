@@ -9,7 +9,7 @@ import { buildStreets, buildWater } from "./streets.ts";
 import { KIND, PlacementAccum, SurfaceAccum, hexToRgb } from "./surface.ts";
 
 /** Bump whenever a change would move geometry or colliders. Rooms refuse to mix versions. */
-export const GENERATOR_VERSION = 14;
+export const GENERATOR_VERSION = 21;
 
 function collisionOf(ctx: ChunkContext, circles: Float32Array): CollisionPayload {
   const doors: number[] = [];
@@ -17,14 +17,18 @@ function collisionOf(ctx: ChunkContext, circles: Float32Array): CollisionPayload
     const door = b.owned && b.minHeight < 2.2 ? ctx.frontOf(b).door : null;
     if (door) doors.push(door.x, door.z);
   }
+  const authored = ctx.site?.solids();
   return {
     cx: ctx.cx,
     cz: ctx.cz,
     heights: ctx.ground.inner(),
     waterHeights: ctx.bridges.length > 0 ? ctx.ground.innerWater() : null,
-    buildings: toColliders(ctx),
+    buildings: [...toColliders(ctx), ...(authored?.colliders ?? [])],
     waters: ctx.waterColliders,
-    circles,
+    circles: authored?.circles.length ? new Float32Array([...circles, ...authored.circles]) : circles,
+    decks: new Float32Array(authored?.decks ?? []),
+    covers: authored?.covers.length ? new Float32Array(authored.covers) : undefined,
+    maxSlope: ctx.site?.landscape?.maxSlope ?? 0,
     doors: new Float32Array(doors),
     bridges: ctx.bridges,
     roads: toRoadSamples(ctx),
@@ -52,6 +56,7 @@ export async function buildChunk(cx: number, cz: number, origin: WorldOrigin): P
     buildingCount++;
   }
   buildBoundaries(ctx.boundaries, (x, z) => ctx.ground.at(x, z), ctx.region, buildingMesh);
+  ctx.site?.build(buildingMesh, place, waterMesh);
   const roadCount = buildStreets(ctx, roadMesh);
   const waterCount = buildWater(ctx, waterMesh, roadMesh);
   const { circles, wires } = planFurniture(ctx, place);
@@ -81,6 +86,8 @@ export async function buildChunk(cx: number, cz: number, origin: WorldOrigin): P
     streets: ctx.streets,
     regionId: ctx.region.id,
     buildingCount,
+    landmarks: ctx.site?.placed.map((p) => `${p.record.id}@${p.record.version}`) ?? [],
+    still: ctx.site?.still(),
     evidence: evidenceOf(ctx),
     supplement: ctx.supplement,
     roadCount,
@@ -94,7 +101,8 @@ export function transferListFor(p: ChunkPayload): Transferable[] {
   mesh(p.buildingMesh);
   mesh(p.roadMesh);
   mesh(p.waterMesh);
-  for (const a of [p.heights, p.groundNormals, p.groundTex, p.circles, p.doors, p.bridges]) out.add(a.buffer);
+  for (const a of [p.heights, p.groundNormals, p.groundTex, p.circles, p.decks, p.doors, p.bridges]) out.add(a.buffer);
+  if (p.covers) out.add(p.covers.buffer);
   if (p.waterHeights) out.add(p.waterHeights.buffer);
   for (const pl of Object.values(p.placements)) {
     out.add(pl.data.buffer);

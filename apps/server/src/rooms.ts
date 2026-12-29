@@ -1,7 +1,7 @@
 import type http from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { GENERATOR_VERSION, discoverTileTemplate, sampleElevation } from "@somewhere/scenes";
-import { cleanCode, createOrigin, type ClientMessage, type RoomError, type ServerMessage } from "@somewhere/shared";
+import { cleanCode, createOrigin, destinationById, type Arrival, type ClientMessage, type RoomError, type ServerMessage } from "@somewhere/shared";
 import { buildOffThread } from "./collision.ts";
 import { closeWorld, openWorld } from "./footprints.ts";
 import { Room, makeCode, type Send } from "./room.ts";
@@ -31,11 +31,11 @@ const guessing = (ip: string) => {
   return b;
 };
 
-async function openRoom(place: { lat: number; lon: number; label: string }): Promise<Room> {
+async function openRoom(place: { lat: number; lon: number; label: string }, arrival: Arrival | null): Promise<Room> {
   const [elevation, template, world] = await Promise.all([sampleElevation(place.lat, place.lon), discoverTileTemplate(), openWorld(place.lat, place.lon)]);
   let code = makeCode();
   while (rooms.has(code)) code = makeCode();
-  const room = new Room(code, createOrigin(place.lat, place.lon, place.label, elevation), { template, ...world }, buildOffThread);
+  const room = new Room(code, createOrigin(place.lat, place.lon, place.label, elevation), { template, ...world }, buildOffThread, Date.now, arrival);
   rooms.set(code, room);
   return room;
 }
@@ -60,9 +60,13 @@ function connect(ws: WebSocket, ip: string) {
     if (m.gen !== GENERATOR_VERSION) return refuse("version");
     if (!guessing(ip).take()) return refuse("slow");
     if (m.t === "host") {
-      const { lat, lon, label } = m.place ?? {};
+      // A curated destination is looked up in the server's own catalog, so a client can never bend where it points.
+      const dest = typeof m.destination === "string" ? destinationById(m.destination) : undefined;
+      const spot = dest ? dest.arrival ?? dest.locator : m.place ?? {};
+      const { lat, lon } = spot;
+      const label = dest ? dest.label : m.place?.label;
       if (typeof lat !== "number" || typeof lon !== "number" || !(Math.abs(lat) <= 85) || !(Math.abs(lon) <= 180)) return refuse("place");
-      const opened = await openRoom({ lat, lon, label: String(label ?? "").replace(/[\p{C}]/gu, "").trim().slice(0, 48) || "Somewhere" });
+      const opened = await openRoom({ lat, lon, label: String(label ?? "").replace(/[\p{C}]/gu, "").trim().slice(0, 48) || "Planet Crossing" }, dest?.arrival ?? null);
       if (ws.readyState !== ws.OPEN) return shut(opened);
       room = opened;
       me = room.join(m.name, m.avatar, send);

@@ -1,0 +1,23 @@
+/* The set picker on the decorating tray. */
+.set-picker { position: relative; }
+.set-button { display: flex; align-items: center; gap: 7px; min-width: 146px; height: 44px; padding: 2px 12px 0 18px; border-radius: 22px; background: var(--tomato); color: #fff8ec; font: 700 19px/1 var(--round); white-space: nowrap; transition: transform 0.15s; }
+.set-button:hover { transform: translateY(-1px); }
+.set-button span { flex: 1; text-align: left; }
+.set-button svg { margin-top: -2px; transform: rotate(-90deg); transition: transform 0.18s; }
+.set-button[aria-expanded="true"] svg { transform: rotate(90deg); }
+.set-menu { position: absolute; left: -10px; bottom: calc(100% + 26px); z-index: 3; display: grid; gap: 4px; min-width: 214px; padding: 9px; border-radius: 26px; background: var(--card); box-shadow: 0 14px 40px rgba(66, 41, 30, 0.24); animation: rise 0.18s; }
+.set-menu button { display: flex; align-items: center; gap: 11px; height: 54px; padding: 0 14px 0 7px; border-radius: 18px; font: 700 18px/1 var(--round); text-align: left; }
+.set-menu button:hover, .set-menu button:focus-visible { background: #f7e9d6; }
+.set-menu button[aria-checked="true"] { color: var(--tomato); }
+.set-menu img { width: 44px; height: 44px; pointer-events: none; }
+.set-menu span { flex: 1; padding-top: 3px; }
+@media (max-width: 1000px) {
+  .shelf { gap: 14px; padding-inline: 18px; }
+  .set-button { min-width: 0; }
+}
+
+/* Four round tools and the walking stick share the bottom of a narrow phone, so the tools stand two by two there. */
+@media (max-width: 460px) {
+  .tools { flex-wrap: wrap; justify-content: flex-end; width: 132px; }
+  .tools .fan { bottom: 146px; }
+}

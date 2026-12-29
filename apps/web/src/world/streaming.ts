@@ -1,9 +1,10 @@
+import { FAR_SIZE, landscapeAt } from "@somewhere/scenes";
 import { CollisionWorld, chunkCoord, chunkKey, type ChunkPayload, type WorldOrigin, type WorldPins } from "@somewhere/shared";
 import type { WorkerRequest } from "./chunkWorker.ts";
 
 type Reply =
   | { type: "chunk"; id: number; payload: ChunkPayload }
-  | { type: "far"; id: number; x: number; z: number; heights: Float32Array }
+  | { type: "relief"; id: number; ring: "far" | "mid"; x: number; z: number; size: number; heights: Float32Array }
   | { type: "error"; id: number; error: string };
 
 const WORKERS = 2;
@@ -18,16 +19,19 @@ export class ChunkStreamer {
   error: string | null = null;
   onChunk: (payload: ChunkPayload) => void = () => {};
   onDrop: (key: string) => void = () => {};
-  onFar: (x: number, z: number, heights: Float32Array) => void = () => {};
+  onRelief: (ring: "far" | "mid", x: number, z: number, size: number, heights: Float32Array) => void = () => {};
 
   private workers: Array<{ w: Worker; busy: boolean }> = [];
   private nextId = 1;
-  private jobs = new Map<number, { key: string | null; slot: number }>();
+  private jobs = new Map<number, { key: string | null; slot: number; ring?: string }>();
   private pending = new Set<string>();
   private retryAt = new Map<string, number>();
-  private farAt: { x: number; z: number } | null = null;
+  /** Rings of terrain beyond the streets, each rebuilt once the walker is well away from where it was centred. */
+  private rings: Array<{ ring: "far" | "mid"; size: number; zoom: number; stray: number; at: { x: number; z: number } | null }> = [];
 
   constructor(readonly origin: WorldOrigin, readonly pins: WorldPins) {
+    this.rings.push({ ring: "far", size: FAR_SIZE, zoom: 10, stray: 4000, at: null });
+    if (landscapeAt(origin.lat, origin.lon)) this.rings.push({ ring: "mid", size: 12000, zoom: 12, stray: 2500, at: null });
     for (let i = 0; i < WORKERS; i++) {
       const w = new Worker(new URL("./chunkWorker.ts", import.meta.url), { type: "module" });
       w.onmessage = (event: MessageEvent<Reply>) => this.receive(event.data);
@@ -46,17 +50,17 @@ export class ChunkStreamer {
       this.chunks.set(chunkKey(m.payload.cx, m.payload.cz), m.payload);
       this.collision.add(m.payload);
       this.onChunk(m.payload);
-    } else if (m.type === "far") this.onFar(m.x, m.z, m.heights);
+    } else if (m.type === "relief") this.onRelief(m.ring, m.x, m.z, m.size, m.heights);
     else {
       this.error = m.error;
       if (job.key) this.retryAt.set(job.key, performance.now() + 4000);
-      else this.farAt = null;
+      else for (const r of this.rings) if (r.ring === job.ring) r.at = null;
     }
   }
 
   private post(slot: number, key: string | null, request: WorkerRequest) {
     this.workers[slot].busy = true;
-    this.jobs.set(request.id, { key, slot });
+    this.jobs.set(request.id, { key, slot, ring: request.type === "relief" ? request.ring : undefined });
     this.workers[slot].w.postMessage(request);
   }
 
@@ -79,9 +83,11 @@ export class ChunkStreamer {
         const key = chunkKey(next.ix, next.iz);
         this.pending.add(key);
         this.post(slot, key, { type: "chunk", id: this.nextId++, cx: next.ix, cz: next.iz, origin: this.origin, pins: this.pins });
-      } else if (this.chunks.size > 0 && (!this.farAt || Math.hypot(this.farAt.x - x, this.farAt.z - z) > 4000)) {
-        this.farAt = { x: cx * 1000 + 500, z: cz * 1000 + 500 };
-        this.post(slot, null, { type: "far", id: this.nextId++, x: this.farAt.x, z: this.farAt.z, origin: this.origin });
+      } else if (this.chunks.size > 0) {
+        const r = this.rings.find((q) => !q.at || Math.hypot(q.at.x - x, q.at.z - z) > q.stray);
+        if (!r) continue;
+        r.at = { x: cx * 1000 + 500, z: cz * 1000 + 500 };
+        this.post(slot, null, { type: "relief", id: this.nextId++, ring: r.ring, size: r.size, zoom: r.zoom, ...r.at, origin: this.origin });
       }
     }
     for (const [key, chunk] of this.chunks) {

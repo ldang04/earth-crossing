@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { cleanCode } from "@somewhere/shared";
+import { cleanCode, type Destination } from "@somewhere/shared";
 import { Entry } from "./entry/Entry.tsx";
 import { savedSeat, type Trip } from "./net/RoomClient.ts";
 import { loadProfile, saveProfile, type Profile } from "./profile.ts";
@@ -39,6 +39,10 @@ export function App() {
       code={invitedCode()}
       notice={notice}
       onHost={(place) => go({ kind: "host", place })}
+      onVisit={(dest) => {
+        const at = dest.arrival ?? dest.locator;
+        go({ kind: "host", destination: dest.id, place: { id: `dest:${dest.id}`, label: dest.label, detail: dest.site, lat: at.lat, lon: at.lon, kind: "destination", short: dest.label } });
+      }}
       onJoin={(code) => go({ kind: "join", code })}
     />
   );

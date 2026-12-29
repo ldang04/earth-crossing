@@ -274,6 +274,20 @@ export const REGIONS = {
     asphalt: "#8E8A89",
     paving: "#CFC6B8",
   }),
+  /** High desert: pine and juniper on pale dry ground. */
+  plateau: make("plateau", {
+    walls: ["#A58463", "#B89B78", "#8E7259", "#C4AC8A"],
+    roofs: ["#6E665E", "#7A6D60"],
+    roofKind: "slate",
+    trees: [["conifer", 0.72], ["round", 0.28]],
+    leaf: ["#7F8F58", "#8B9A62", "#75864F"],
+    streetTrees: 0.3,
+    parked: [["car", 0.3]],
+    street: [["bench", 0.3], ["bin", 0.2]],
+    lawn: "#B3AD78",
+    dry: "#D3C19A",
+    paving: "#CDBFA6",
+  }),
   latin: make("latin", {
     walls: ["#E9B24E", "#D9805C", "#7FB0AE", "#EBD9B4", "#E39A86", "#A8C08A", "#6F9FBF", "#F0E3C8"],
     accents: ["#2F6E86", "#7A4A2E", "#3F7A5C", "#9A3F3A"],

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { MAX_PROPS, PROP_KINDS, PROP_SPECS, type EmoteKind, type PropKind } from "@somewhere/shared";
+import { MAX_PROPS, PROP_SETS, PROP_SPECS, type EmoteKind, type PropKind } from "@somewhere/shared";
 import { RoomClient, type Trip } from "../net/RoomClient.ts";
 import type { Profile } from "../profile.ts";
-import { Bag, Camera, Check, Close, Copy, Door, Link, Pin, Plane, Smile } from "../ui/icons.tsx";
+import { Bag, Camera, Check, Chevron, Close, Copy, Door, Link, Pin, Plane, Smile } from "../ui/icons.tsx";
 import { sound } from "../ui/sound.ts";
 import { Darkroom } from "../photo/Darkroom.tsx";
 import type { Postcard } from "../photo/postcard.ts";
@@ -10,6 +10,8 @@ import { propPortraits } from "./Decor.ts";
 import type { Game, GameEvents } from "./Game.ts";
 import { WorldCanvas } from "./WorldCanvas.tsx";
 import { stick, typing } from "./input.ts";
+import { Moon, Sun } from "../ui/skyIcons.tsx";
+import "./tray.css";
 
 const EMOTES: Array<{ kind: EmoteKind; key: string; label: string; face: string }> = [
   { kind: "wave", key: "E", label: "Wave", face: "👋" },
@@ -139,22 +141,82 @@ function Stick() {
 
 type Held = Parameters<GameEvents["onHeld"]>[0];
 
-function Tray({ game, held, count, allowed, onClose }: { game: Game; held: Held; count: number; allowed: boolean; onClose: () => void }) {
-  const [pictures] = useState(() => propPortraits(game.gl));
+type SetId = (typeof PROP_SETS)[number]["id"];
+
+/** Which set is on the tray. Opens upward, since the tray sits at the foot of the screen. */
+function SetPicker({ value, pictures, onChange }: { value: SetId; pictures: ReadonlyMap<PropKind, string>; onChange: (id: SetId) => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    root.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus({ preventScroll: true });
+    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener("pointerdown", away, true);
+    return () => window.removeEventListener("pointerdown", away, true);
+  }, [open]);
+  const close = (byKey: boolean) => {
+    setOpen(false);
+    // After a click, Enter should set the next thing down rather than open this again.
+    if (byKey) button.current?.focus({ preventScroll: true });
+    else (document.activeElement as HTMLElement | null)?.blur();
+  };
+  return (
+    <div
+      ref={root}
+      className="set-picker"
+      onKeyDown={(e) => {
+        if (!open) return;
+        // While the list is up, keys belong to it and not to walking or decorating.
+        e.stopPropagation();
+        if (e.key === "Tab") return setOpen(false);
+        if (e.key === "Escape") return close(true);
+        const items = [...root.current!.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
+        const at = items.indexOf(document.activeElement as HTMLElement);
+        const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        items[(to + items.length) % items.length].focus();
+      }}
+    >
+      <button ref={button} type="button" className="set-button" aria-haspopup="menu" aria-expanded={open} aria-label={`Set: ${PROP_SETS.find((s) => s.id === value)!.label}`} onClick={() => { setOpen((v) => !v); sound.tap(); }}>
+        <span>{PROP_SETS.find((s) => s.id === value)!.label}</span>
+        <Chevron />
+      </button>
+      {open && (
+        <div className="set-menu" role="menu" aria-label="Decoration sets">
+          {PROP_SETS.map((s) => (
+            <button key={s.id} type="button" role="menuitemradio" aria-checked={s.id === value} onClick={(e) => { onChange(s.id); close(e.detail === 0); }}>
+              <img src={pictures.get(COVER[s.id])} alt="" draggable={false} />
+              <span>{s.label}</span>
+              {s.id === value && <Check />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+/** The one thing that says what a set is. */
+const COVER: Record<SetId, PropKind> = { birthday: "cake", picnic: "basket", stargazing: "telescope", camping: "tent" };
+
+function Tray({ game, held, count, allowed, set, onSet, onClose }: { game: Game; held: Held; count: number; allowed: boolean; set: SetId; onSet: (id: SetId) => void; onClose: () => void }) {
+  const { kinds } = PROP_SETS.find((s) => s.id === set)!;
+  const pictures = propPortraits(game.gl, [...kinds, ...Object.values(COVER)]);
   const pick = (kind: PropKind) => {
     if (held?.kind === kind && !held.moving) game.drop();
     else game.hold(kind);
   };
-  const tip = !allowed ? "The host is decorating right now" : held ? (held.ok ? null : held.why) : count ? "Pick something, or click a decoration to move it" : "Pick something to set out";
+  const tip = !allowed ? "The host is decorating right now" : held && !held.ok ? held.why : null;
   return (
     <div className="arrange">
       {tip && <div className={`tip ${held ? "no" : ""}`} role="status">{tip}</div>}
       <div className="card shelf">
-        <span className="tag">Birthday</span>
+        <SetPicker value={set} pictures={pictures} onChange={(id) => { if (id !== set && held && !held.moving) game.drop(); onSet(id); sound.pop(); }} />
         <div className="props" role="toolbar" aria-label="Decorations">
-          {PROP_KINDS.map((k, i) => (
+          {kinds.map((k, i) => (
             <button key={k} type="button" className="prop" aria-pressed={held?.kind === k} aria-label={PROP_SPECS[k].label} title={`${PROP_SPECS[k].label} (${i + 1})`} disabled={!allowed || (count >= MAX_PROPS && !held?.moving)} onClick={() => pick(k)}>
-              <img src={pictures[k]} alt="" draggable={false} />
+              <img src={pictures.get(k)} alt="" draggable={false} />
             </button>
           ))}
         </div>
@@ -178,6 +240,7 @@ export function World({ trip, profile, onLeave }: { trip: Trip; profile: Profile
   const [street, setStreet] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
   const [emotes, setEmotes] = useState(false);
+  const [set, setSet] = useState<SetId>(PROP_SETS[0].id);
   const [coach, setCoach] = useState(true);
   const [mode, setMode] = useState<"walk" | "arrange" | "postcard">("walk");
   const [card, setCard] = useState<Postcard | null>(null);
@@ -185,7 +248,7 @@ export function World({ trip, profile, onLeave }: { trip: Trip; profile: Profile
   const [passed, setPassed] = useState("");
   const wasMine = useRef(false);
   const [held, setHeld] = useState<Held>(null);
-  const [reach, setReach] = useState<"blow" | "light" | null>(null);
+  const [reach, setReach] = useState<Parameters<GameEvents["onReach"]>[0]>(null);
   const developing = useRef(false);
   const leavePhoto = useRef(() => {});
   const gone = useRef("");
@@ -220,7 +283,15 @@ export function World({ trip, profile, onLeave }: { trip: Trip; profile: Profile
           gone.current = m.name;
           sound.leave();
         } else if (m.t === "host" && m.id === room.view.me) say(gone.current ? `${gone.current} went home. You’re the host now` : "You’re the host now");
-        else if (m.t === "candles" && !m.lit) sound.blow();
+        else if (m.t === "night") {
+          sound.pop();
+          const who = m.by !== room.view.me && room.view.players.find((p) => p.id === m.by)?.name;
+          if (who) say(m.on ? `${who} brought out the stars` : `${who} brought back the sun`);
+        } else if (m.t === "candles") {
+          const cake = room.view.props.get(m.id)?.kind === "cake";
+          if (cake && !m.lit) sound.blow();
+          else if (!cake) sound.pop();
+        }
         else if (m.t === "photo" && m.why) {
           say(m.why);
           if (!m.photo) leavePhoto.current();
@@ -245,6 +316,8 @@ export function World({ trip, profile, onLeave }: { trip: Trip; profile: Profile
   useEffect(() => {
     if (!allowed) game?.drop();
   }, [allowed]);
+
+  const turnSky = () => allowed && room.send({ t: "night", on: !room.view.night });
 
   const photo = view.photo;
   const mine = photo?.by === view.me;
@@ -290,19 +363,21 @@ export function World({ trip, profile, onLeave }: { trip: Trip; profile: Profile
       if (typing(e.target) || e.isComposing || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       const walking = game.rig.mode === "walk" || game.rig.mode === "look";
       if (/^(Key[WASD]|Arrow)/.test(e.code)) window.setTimeout(() => setCoach(false), 2500);
+      if (e.code === "KeyN" && !card) return void turnSky();
       if (mode === "postcard") {
         const pose = EMOTES.find((x) => x.key === e.key.toUpperCase());
         if (e.key === "Escape") packUp();
         else if (card) return;
         else if (pose) game.emote(pose.kind);
-        else if (mine && (e.code === "KeyC" || (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)))) room.send({ t: "photo", act: "count" });
+        else if (mine && (e.code === "KeyC" || (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)))) game.take();
         return;
       }
       if (e.code === "KeyC") return plant();
       if (e.code === "KeyB") return arrange(mode !== "arrange");
       if (mode === "arrange") {
         const n = Number(e.key);
-        if (n >= 1 && n <= PROP_KINDS.length && allowed) game.hold(PROP_KINDS[n - 1]);
+        const { kinds } = PROP_SETS.find((s) => s.id === set)!;
+        if (n >= 1 && n <= kinds.length && allowed) game.hold(kinds[n - 1]);
         else if (e.code === "KeyR") game.rotate(e.shiftKey ? -1 : 1);
         else if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) game.commit();
         else if ((e.key === "Delete" || e.key === "Backspace") && game.held) game.putAway();
@@ -322,7 +397,7 @@ export function World({ trip, profile, onLeave }: { trip: Trip; profile: Profile
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [game, ready, mode, allowed, photo, card]);
+  }, [game, ready, mode, allowed, photo, card, set]);
 
   if (view.phase === "over") return null;
   return (
@@ -380,8 +455,8 @@ export function World({ trip, profile, onLeave }: { trip: Trip; profile: Profile
           {toast && <div key={toast.id} className="toast" role="status">{toast.text}</div>}
           {coach && !touch && <button type="button" className="coach" onClick={() => setCoach(false)}><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk <kbd>Shift</kbd> jog <span>Drag to look, click to point</span><Close /></button>}
           {touch && mode !== "arrange" && !card && <Stick />}
-          {reach && mode === "walk" && <button type="button" className="pill reach" onClick={() => game?.interact()}><kbd>E</kbd> {reach === "blow" ? "Blow out the candles" : "Light the candles"}</button>}
-          {mode === "arrange" && game && <Tray game={game} held={held} count={view.props.size} allowed={allowed} onClose={() => arrange(false)} />}
+          {reach && mode === "walk" && <button type="button" className="pill reach" onClick={() => game?.interact()}><kbd>E</kbd> {{ blow: "Blow out the candles", light: "Light the candles", douse: "Put out the fire", kindle: "Light the fire" }[reach]}</button>}
+          {mode === "arrange" && game && <Tray game={game} held={held} count={view.props.size} allowed={allowed} set={set} onSet={setSet} onClose={() => arrange(false)} />}
           {mode === "postcard" && game && <Darkroom room={room} game={game} photo={photo} mine={photo ? mine : wasMine.current} card={card} poses={touch ? EMOTES : null} onPose={emote} onClose={packUp} onAgain={plant} />}
           {flash > 0 && <div key={flash} className="flash" />}
           {photo && !joined && mode !== "postcard" && passed !== photo.id && (
@@ -398,6 +473,7 @@ export function World({ trip, profile, onLeave }: { trip: Trip; profile: Profile
               </div>
             )}
             <button type="button" className="round" aria-label="Emotes" title="Emotes (E, 1, 2, 3)" aria-expanded={emotes} onClick={() => setEmotes((v) => !v)}><Smile /></button>
+            {allowed && <button type="button" className="round" aria-label={view.night ? "Make it day" : "Make it night"} title={`${view.night ? "Day" : "Night"} for everyone (N)`} onClick={turnSky}>{view.night ? <Sun /> : <Moon />}</button>}
             <button type="button" className="round" aria-label="Decorate" title="Decorate (B)" onClick={() => arrange(true)}><Bag /></button>
             <button type="button" className="round" aria-label="Postcard camera" title="Postcard camera (C)" onClick={plant}><Camera /></button>
           </div>}
