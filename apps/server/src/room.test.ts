@@ -203,4 +203,43 @@ describe("room", () => {
     await run(3500);
     expect(a.last("shutter")!.p.find((q) => q[0] === b.id)![4], "walking off ends it").toBeNull();
   });
+
+  it("takes everyone to another place in the seats they hold, and lets the host arrive first", async () => {
+    const { room, a, b } = await pair();
+    room.handle(a.id, { t: "night", on: true });
+    room.handle(a.id, { t: "place", ref: 1, kind: "gift", x: 5, z: 3.4, yaw: 0 });
+    const tokens = [a, b].map((p) => p.last("welcome")!.token);
+    let now = 5000;
+    const next = new Room("ABCDE", createOrigin(20, 20, "Elsewhere"), { template: "t", footprints: null, enrich: null }, async (x, z) => flat(x, z), () => now);
+    const run = async (ms: number) => { for (let i = 0; i < ms; i += 33) { now += 33; next.tick(); await Promise.resolve(); await Promise.resolve(); } };
+    next.adopt(room);
+    expect(room.empty).toBe(true);
+    for (const p of [a, b]) expect(p.last("travel")).toEqual({ t: "travel", label: "Elsewhere" });
+
+    // The guest's window is quicker, and waits for somebody to stand beside.
+    b.box.length = a.box.length = 0;
+    expect(next.resume(tokens[1], b.send)).toBe(b.id);
+    expect(b.last("welcome")).toBeUndefined();
+    expect(next.resume(tokens[0], a.send)).toBe(a.id);
+    expect(a.last("welcome")).toMatchObject({ you: a.id, code: "ABCDE", state: null, spawn: null, night: true, props: [] });
+    next.handle(a.id, { t: "ready", x: 5, z: 5, yaw: 0 });
+    await run(100);
+    expect(b.last("welcome")!.spawn).toMatchObject({ x: 5, z: 5 });
+    next.handle(b.id, { t: "ready", x: 0, z: 0, yaw: 0 });
+    await run(100);
+    expect(Math.hypot(b.last("warp")!.s.x - 5, b.last("warp")!.s.z - 5)).toBeLessThan(2.9);
+  });
+
+  it("gives up the seat of a friend who never follows", async () => {
+    const { room, a, b } = await pair();
+    const token = a.last("welcome")!.token;
+    let now = 5000;
+    const next = new Room("ABCDE", createOrigin(20, 20, "Elsewhere"), { template: "t", footprints: null, enrich: null }, async (x, z) => flat(x, z), () => now);
+    next.adopt(room);
+    next.resume(token, a.send);
+    now += SEAT_MS + 100;
+    next.tick();
+    expect([...next.players.keys()]).toEqual([a.id]);
+    expect(a.last("gone")).toMatchObject({ id: b.id });
+  });
 });

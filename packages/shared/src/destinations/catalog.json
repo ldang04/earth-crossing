@@ -172,7 +172,7 @@
         "src": "/destinations/fushimi-inari.webp",
         "objectPositionPct": [50, 46]
       },
-      "status": "review"
+      "status": "ready"
     },
     {
       "id": "eiffel-tower",
@@ -200,7 +200,7 @@
         "src": "/destinations/eiffel-tower.webp",
         "objectPositionPct": [50, 48]
       },
-      "status": "review"
+      "status": "ready"
     },
     {
       "id": "taj-mahal",
@@ -228,7 +228,7 @@
         "src": "/destinations/taj-mahal.webp",
         "objectPositionPct": [50, 47]
       },
-      "status": "review"
+      "status": "ready"
     },
     {
       "id": "pisa",
@@ -257,7 +257,7 @@
         "src": "/destinations/pisa.webp",
         "objectPositionPct": [51, 46]
       },
-      "status": "review"
+      "status": "ready"
     },
     {
       "id": "easter-island",
@@ -288,7 +288,7 @@
         "src": "/destinations/easter-island.webp",
         "objectPositionPct": [50, 48]
       },
-      "status": "review"
+      "status": "ready"
     },
     {
       "id": "grand-canyon",
@@ -317,7 +317,7 @@
         "src": "/destinations/grand-canyon.webp",
         "objectPositionPct": [50, 12]
       },
-      "status": "review"
+      "status": "ready"
     },
     {
       "id": "moscow-kremlin",
@@ -347,7 +347,7 @@
         "src": "/destinations/moscow-kremlin.webp",
         "objectPositionPct": [50, 43]
       },
-      "status": "review"
+      "status": "ready"
     },
     {
       "id": "columbia",
@@ -377,7 +377,7 @@
         "src": "/destinations/columbia.webp",
         "objectPositionPct": [50, 54]
       },
-      "status": "review"
+      "status": "ready"
     },
     {
       "id": "colosseum",
@@ -406,7 +406,7 @@
         "src": "/destinations/colosseum.webp",
         "objectPositionPct": [50, 50]
       },
-      "status": "review"
+      "status": "ready"
     }
   ]
 }

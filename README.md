@@ -58,6 +58,7 @@ Phones get a thumb stick and buttons for the same actions.
 
 - Rooms live in the server's memory. They end when everyone leaves or the server restarts.
 - A dropped connection keeps its place for 60 seconds. If the host leaves, a guest becomes host.
+- Click the place name, top left, to go somewhere else: search for anywhere, or pick a suggested place. The host takes everyone along under the same room code, and decorations stay behind. A guest sets off alone into a new room.
 - A room holds up to 32 decorations, mixed from any set. Blankets can be walked on and have things set out on them. Campfires light and go out with `E`, like candles. Tables need ground flatter than 8 degrees, so steep streets refuse them.
 - Anyone who may decorate can switch the room between day and night. The stars are the real ones over that place at ten in the evening, on today's date. The moon is only for light and is not where the real one is.
 - Added outlines never cross a road or another building. Doubtful detections, specks and duplicates are left out.

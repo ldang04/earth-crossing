@@ -31,18 +31,52 @@ const guessing = (ip: string) => {
   return b;
 };
 
-async function openRoom(place: { lat: number; lon: number; label: string }, arrival: Arrival | null): Promise<Room> {
-  const [elevation, template, world] = await Promise.all([sampleElevation(place.lat, place.lon), discoverTileTemplate(), openWorld(place.lat, place.lon)]);
+type Spot = { lat: number; lon: number; label: string; arrival: Arrival | null };
+
+/** A curated destination is looked up in the server's own catalog, so a client can never bend where it points. */
+function spotOf(m: { place?: { lat: number; lon: number; label: string }; destination?: string }): Spot | null {
+  const dest = typeof m.destination === "string" ? destinationById(m.destination) : undefined;
+  const { lat, lon } = (dest ? dest.arrival ?? dest.locator : m.place) ?? {};
+  if (typeof lat !== "number" || typeof lon !== "number" || !(Math.abs(lat) <= 85) || !(Math.abs(lon) <= 180)) return null;
+  const label = String((dest ? dest.label : m.place?.label) ?? "").replace(/[\p{C}]/gu, "").trim().slice(0, 48);
+  return { lat, lon, label: label || "Planet Crossing", arrival: dest?.arrival ?? null };
+}
+
+/** A room that nobody can find yet: it still has to be put in `rooms`. */
+async function build(spot: Spot, code: string): Promise<Room> {
+  const [elevation, template, world] = await Promise.all([sampleElevation(spot.lat, spot.lon), discoverTileTemplate(), openWorld(spot.lat, spot.lon)]);
+  return new Room(code, createOrigin(spot.lat, spot.lon, spot.label, elevation), { template, ...world }, buildOffThread, Date.now, spot.arrival);
+}
+
+async function openRoom(spot: Spot): Promise<Room> {
   let code = makeCode();
   while (rooms.has(code)) code = makeCode();
-  const room = new Room(code, createOrigin(place.lat, place.lon, place.label, elevation), { template, ...world }, buildOffThread, Date.now, arrival);
+  const room = await build(spot, code);
   rooms.set(code, room);
   return room;
 }
 
 function shut(room: Room) {
-  rooms.delete(room.code);
+  // After a trip the code belongs to the room everyone went on to.
+  if (rooms.get(room.code) === room) rooms.delete(room.code);
   closeWorld(room.pins.footprints);
+}
+
+/** The same party, under the same code, in another place. */
+const travelling = new WeakSet<Room>();
+async function travel(room: Room, by: string, spot: Spot) {
+  if (travelling.has(room)) return;
+  travelling.add(room);
+  try {
+    const next = await build(spot, room.code);
+    // The host may have gone home while the new place was being looked up.
+    if (rooms.get(room.code) !== room || room.host !== by) return closeWorld(next.pins.footprints);
+    rooms.set(room.code, next);
+    next.adopt(room);
+    shut(room);
+  } finally {
+    travelling.delete(room);
+  }
 }
 
 function connect(ws: WebSocket, ip: string) {
@@ -60,13 +94,9 @@ function connect(ws: WebSocket, ip: string) {
     if (m.gen !== GENERATOR_VERSION) return refuse("version");
     if (!guessing(ip).take()) return refuse("slow");
     if (m.t === "host") {
-      // A curated destination is looked up in the server's own catalog, so a client can never bend where it points.
-      const dest = typeof m.destination === "string" ? destinationById(m.destination) : undefined;
-      const spot = dest ? dest.arrival ?? dest.locator : m.place ?? {};
-      const { lat, lon } = spot;
-      const label = dest ? dest.label : m.place?.label;
-      if (typeof lat !== "number" || typeof lon !== "number" || !(Math.abs(lat) <= 85) || !(Math.abs(lon) <= 180)) return refuse("place");
-      const opened = await openRoom({ lat, lon, label: String(label ?? "").replace(/[\p{C}]/gu, "").trim().slice(0, 48) || "Planet Crossing" }, dest?.arrival ?? null);
+      const spot = spotOf(m);
+      if (!spot) return refuse("place");
+      const opened = await openRoom(spot);
       if (ws.readyState !== ws.OPEN) return shut(opened);
       room = opened;
       me = room.join(m.name, m.avatar, send);
@@ -110,6 +140,14 @@ function connect(ws: WebSocket, ip: string) {
       ws.close(1000);
       return;
     }
+    if (m.t === "travel") {
+      if (room.host !== me) return;
+      const spot = spotOf(m);
+      if (!spot) return send({ t: "stay", code: "place" });
+      if (!guessing(ip).take()) return send({ t: "stay", code: "slow" });
+      travel(room, me, spot).catch(() => send({ t: "stay", code: "server" }));
+      return;
+    }
     room.handle(me, m);
   });
   ws.on("close", () => room?.drop(me, send));
@@ -122,7 +160,9 @@ export function attachRooms(server: http.Server) {
   wss.on("connection", (ws, req) => {
     alive.add(ws);
     ws.on("pong", () => alive.add(ws));
-    connect(ws, req.socket.remoteAddress ?? "");
+    // On Cloudflare every visitor arrives through the same proxy, which alone can say who is behind it.
+    const via = process.env.SOMEWHERE_BEHIND_CLOUDFLARE ? req.headers["cf-connecting-ip"] : undefined;
+    connect(ws, String(via ?? req.socket.remoteAddress ?? ""));
   });
   setInterval(() => {
     for (const room of rooms.values()) {

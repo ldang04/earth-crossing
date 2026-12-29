@@ -1,14 +1,24 @@
 import { GENERATOR_VERSION } from "@somewhere/scenes";
-import type { ClientMessage, PhotoState, PlaceHit, PlayerInfo, Prop, RoomError, ServerMessage } from "@somewhere/shared";
+import type { ClientMessage, Destination, PhotoState, PlaceHit, PlayerInfo, Prop, RoomError, ServerMessage } from "@somewhere/shared";
 import type { Profile } from "../profile.ts";
 
-export type Trip = { kind: "host"; place: PlaceHit; destination?: string } | { kind: "join"; code: string };
+export type HostTrip = { kind: "host"; place: PlaceHit; destination?: string };
+export type Trip = HostTrip | { kind: "join"; code: string; label?: string };
+
+/** A trip to a search result, or to one of our own places. */
+export function hostTrip(to: PlaceHit | Destination): HostTrip {
+  if (!("sceneKey" in to)) return { kind: "host", place: to };
+  const at = to.arrival ?? to.locator;
+  return { kind: "host", destination: to.id, place: { id: `dest:${to.id}`, label: to.label, detail: to.site, lat: at.lat, lon: at.lon, kind: "destination", short: to.label } };
+}
 export type Welcome = Extract<ServerMessage, { t: "welcome" }>;
 
 export type RoomView = {
   phase: "connecting" | "open" | "lost" | "over";
   /** Why the visit ended, in words for a person. */
   ending: string | null;
+  /** The visit ended because the room itself moved here. */
+  onward: string | null;
   me: string;
   code: string;
   label: string;
@@ -20,7 +30,7 @@ export type RoomView = {
   photo: PhotoState | null;
 };
 
-const ERRORS: Record<RoomError, string> = {
+export const ERRORS: Record<RoomError, string> = {
   missing: "That room isn’t open. Rooms fold up once everyone has gone home.",
   full: "That room is full. Four friends is the limit.",
   version: "Planet Crossing has been updated since that room opened. Refresh, then try again.",
@@ -51,7 +61,7 @@ function saveSeat(seat: { code: string; token: string } | null) {
 
 /** The connection to one room, and everything the interface needs to know about it. */
 export class RoomClient {
-  view: RoomView = { phase: "connecting", ending: null, me: "", code: "", label: "", host: "", players: [], props: new Map(), together: true, night: false, photo: null };
+  view: RoomView = { phase: "connecting", ending: null, onward: null, me: "", code: "", label: "", host: "", players: [], props: new Map(), together: true, night: false, photo: null };
   welcome: Welcome | null = null;
   private ws: WebSocket | null = null;
   private seat: { code: string; token: string } | null = null;
@@ -66,7 +76,7 @@ export class RoomClient {
   constructor(private trip: Trip, private profile: Profile) {
     const seat = savedSeat();
     if (trip.kind === "join" && seat?.code === trip.code) this.seat = seat;
-    this.view.label = trip.kind === "host" ? trip.place.short : "";
+    this.view.label = trip.kind === "host" ? trip.place.short : trip.label ?? "";
   }
 
   subscribe = (fn: () => void) => {
@@ -115,6 +125,11 @@ export class RoomClient {
     saveSeat(null);
     this.close();
   }
+  /** The room is somewhere else now. The seat is kept, since it is how we get back in. */
+  private moveOn(label: string) {
+    this.set({ phase: "over", onward: label });
+    this.close();
+  }
   private close() {
     window.clearTimeout(this.timer);
     window.clearInterval(this.pinger);
@@ -129,6 +144,8 @@ export class RoomClient {
     const patch = (id: string, p: Partial<PlayerInfo>) => this.set({ players: v.players.map((q) => (q.id === id ? { ...q, ...p } : q)) });
     switch (m.t) {
       case "welcome":
+        // Away while the others left: the seat is still ours, but this is no longer the street we are standing in.
+        if (this.welcome && (m.origin.lat !== this.welcome.origin.lat || m.origin.lon !== this.welcome.origin.lon)) return this.moveOn(m.origin.label);
         this.welcome = m;
         this.seat = { code: m.code, token: m.token };
         saveSeat(this.seat);
@@ -147,6 +164,8 @@ export class RoomClient {
           return;
         }
         return this.end(ERRORS[m.code] ?? ERRORS.server);
+      case "travel":
+        return this.moveOn(m.label);
       case "joined":
         this.set({ players: [...v.players.filter((p) => p.id !== m.player.id), m.player] });
         break;
@@ -198,7 +217,7 @@ export class RoomClient {
   }
 
   leave() {
-    if (!this.ws && !this.timer) return;
+    if (this.view.phase === "over" || (!this.ws && !this.timer)) return;
     this.send({ t: "leave" });
     saveSeat(null);
     this.view = { ...this.view, phase: "over" };

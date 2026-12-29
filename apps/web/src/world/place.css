@@ -1,0 +1,32 @@
+/* The place pill and the panel under it. styles.css is frozen, so these rules live here. */
+.where { position: relative; z-index: 4; width: fit-content; max-width: calc(100% - 250px); }
+.where .where-pill { max-width: 100%; transition: transform 0.15s; }
+.where-pill:hover { transform: translateY(-1px); }
+.where-chevron { display: grid; flex: none; }
+.where-chevron svg { width: 18px; height: 18px; color: var(--soft); transform: rotate(90deg); transition: transform 0.18s; }
+.where-pill[aria-expanded="true"] .where-chevron svg { transform: rotate(-90deg); }
+
+.where-panel { position: absolute; top: 56px; left: 0; width: min(420px, calc(100vw - 36px)); max-height: calc(100dvh - 130px); padding: 14px; overflow-y: auto; animation: rise 0.2s; }
+/* The matches hang below the field, over the pictures, and need room even when the panel is short. */
+.where-panel .field { height: 52px; box-shadow: inset 0 0 0 2px var(--line); }
+.where-panel .field:focus-within { box-shadow: inset 0 0 0 2px #5b84b5; }
+.where-panel .field-pin { width: 48px; height: 28px; }
+.where-panel .field-pin svg { width: 22px; height: 22px; }
+.where-panel .field input { padding: 0 12px; font-size: 17px; }
+.where-panel .go { width: 38px; height: 38px; margin-right: 7px; }
+.where-panel .hint { min-height: 0; margin: 0; }
+.where-panel .hint:not(:empty) { margin-top: 10px; }
+.where-company { margin: 12px 4px 0; text-align: center; color: var(--soft); font-weight: 600; font-size: 15px; }
+
+.where-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+.where-list button { display: grid; justify-items: center; gap: 7px; width: 100%; padding: 8px 4px 9px; border-radius: 20px; font: 700 15px/1.15 var(--round); }
+.where-list button:not(:disabled):hover, .where-list button:focus-visible { background: #f9e9d8; }
+.where-list button:disabled { opacity: 0.45; }
+.where-list img { width: 84px; height: 84px; border-radius: 26px; object-fit: cover; pointer-events: none; }
+
+.play .veil p { margin-bottom: 26px; }
+
+@media (max-width: 859px) {
+  .where { max-width: calc(100% - 150px); }
+  .where-panel { width: calc(100vw - 24px); }
+}

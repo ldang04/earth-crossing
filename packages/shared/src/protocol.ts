@@ -37,6 +37,8 @@ export type ClientMessage =
   /** The view at the click itself, which is the one the picture is taken from. */
   | { t: "photo"; act: "count"; shot?: Shot }
   | { t: "photo"; act: "join" | "decline" | "cancel" }
+  /** The host takes everyone somewhere else. The room keeps its code. */
+  | { t: "travel"; place: { lat: number; lon: number; label: string }; destination?: string }
   | { t: "ping"; c: number }
   | { t: "leave" };
 
@@ -45,6 +47,10 @@ export type RoomError = "missing" | "full" | "version" | "place" | "slow" | "ser
 export type ServerMessage =
   | { t: "welcome"; you: string; token: string; code: string; origin: WorldOrigin; pins: WorldPins; spawn: { x: number; z: number; yaw: number } | null; arrival: Arrival | null; state: MoveState | null; epoch: number; players: PlayerInfo[]; props: Prop[]; together: boolean; night: boolean; photo: PhotoState | null; now: number }
   | { t: "error"; code: RoomError }
+  /** The room now stands somewhere else. Each player comes back to it with the seat they already hold. */
+  | { t: "travel"; label: string }
+  /** The trip could not be made, and nobody has moved. */
+  | { t: "stay"; code: RoomError }
   | { t: "joined"; player: PlayerInfo; arriving: boolean }
   | { t: "gone"; id: string; name: string }
   | { t: "online"; id: string; online: boolean }

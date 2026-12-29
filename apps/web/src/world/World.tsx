@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MAX_PROPS, PROP_SETS, PROP_SPECS, type EmoteKind, type PropKind } from "@somewhere/shared";
-import { RoomClient, type Trip } from "../net/RoomClient.ts";
+import { ERRORS, RoomClient, hostTrip, type HostTrip, type Trip } from "../net/RoomClient.ts";
 import type { Profile } from "../profile.ts";
-import { Bag, Camera, Check, Chevron, Close, Copy, Door, Link, Pin, Plane, Smile } from "../ui/icons.tsx";
+import { Bag, Camera, Check, Chevron, Close, Copy, Door, Link, Plane, Smile } from "../ui/icons.tsx";
 import { sound } from "../ui/sound.ts";
 import { Darkroom } from "../photo/Darkroom.tsx";
 import type { Postcard } from "../photo/postcard.ts";
 import { propPortraits } from "./Decor.ts";
 import type { Game, GameEvents } from "./Game.ts";
+import { PlacePill } from "./PlacePill.tsx";
 import { WorldCanvas } from "./WorldCanvas.tsx";
 import { stick, typing } from "./input.ts";
 import { Moon, Sun } from "../ui/skyIcons.tsx";
@@ -20,12 +21,11 @@ const EMOTES: Array<{ kind: EmoteKind; key: string; label: string; face: string 
   { kind: "cheer", key: "3", label: "Cheer", face: "🎉" },
 ];
 
-function Veil({ label, note, onBack }: { label: string; note: string | null; onBack: () => void }) {
+function Veil({ label, onBack }: { label: string; onBack: () => void }) {
   return (
     <div className="veil" role="status">
       <div className="veil-plane"><Plane size={96} /></div>
       <p>{label ? `Unfolding ${label}` : "Finding your friends"}</p>
-      <small>{note ?? "Drawing real streets by hand"}</small>
       <button type="button" className="textlink" onClick={onBack}>Go back</button>
     </div>
   );
@@ -231,12 +231,21 @@ function Tray({ game, held, count, allowed, set, onSet, onClose }: { game: Game;
   );
 }
 
-export function World({ trip, profile, onLeave }: { trip: Trip; profile: Profile; onLeave: (message?: string) => void }) {
+type Props = {
+  trip: Trip;
+  profile: Profile;
+  onLeave: (message?: string) => void;
+  /** On to another world: the same room somewhere else, or a room of our own. */
+  onTravel: (trip: Trip) => void;
+};
+
+export function World({ trip, profile, onLeave, onTravel }: Props) {
   const [room] = useState(() => new RoomClient(trip, profile));
   const view = useSyncExternalStore(room.subscribe, room.get);
   const [game, setGame] = useState<Game | null>(null);
   const [ready, setReady] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  /** Where the host has asked to take everyone, until the room answers. */
+  const [bound, setBound] = useState<string | null>(null);
   const [street, setStreet] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
   const [emotes, setEmotes] = useState(false);
@@ -271,7 +280,9 @@ export function World({ trip, profile, onLeave }: { trip: Trip; profile: Profile
     };
   }, [room]);
   useEffect(() => {
-    if (view.phase === "over") onLeave(view.ending ?? undefined);
+    if (view.phase === "over") view.onward === null ? onLeave(view.ending ?? undefined) : onTravel({ kind: "join", code: view.code, label: view.onward });
+    // A request made just as the line dropped may never have arrived.
+    if (view.phase === "lost") setBound(null);
   }, [view.phase]);
 
   useEffect(
@@ -292,7 +303,10 @@ export function World({ trip, profile, onLeave }: { trip: Trip; profile: Profile
           if (cake && !m.lit) sound.blow();
           else if (!cake) sound.pop();
         }
-        else if (m.t === "photo" && m.why) {
+        else if (m.t === "stay") {
+          setBound(null);
+          say(ERRORS[m.code] ?? ERRORS.server);
+        } else if (m.t === "photo" && m.why) {
           say(m.why);
           if (!m.photo) leavePhoto.current();
         } else if (m.t === "photo" && !m.photo && !developing.current) leavePhoto.current();
@@ -318,6 +332,16 @@ export function World({ trip, profile, onLeave }: { trip: Trip; profile: Profile
   }, [allowed]);
 
   const turnSky = () => allowed && room.send({ t: "night", on: !room.view.night });
+
+  /** The host brings the whole room along. A guest sets off alone and leaves the others where they are. */
+  const travel = (next: HostTrip) => {
+    if (view.phase !== "open") return say("Reconnecting. Try again in a moment.");
+    if (view.host !== view.me) return onTravel(next);
+    setBound(next.place.short);
+    const { lat, lon, short } = next.place;
+    room.send({ t: "travel", place: { lat, lon, label: short }, ...(next.destination ? { destination: next.destination } : {}) });
+  };
+  const company = view.players.length < 2 ? null : view.host === view.me ? "Everyone comes with you." : "You’ll go on your own. Your friends stay here.";
 
   const photo = view.photo;
   const mine = photo?.by === view.me;
@@ -410,13 +434,11 @@ export function World({ trip, profile, onLeave }: { trip: Trip; profile: Profile
           events={{
             onReady: ({ sparse, snapped }) => {
               setReady(true);
-              setNote(null);
               if (sparse) say("Few buildings are mapped here, so it stays open country.");
               else if (snapped) say("You’re on the nearest open street.");
             },
             onFail: (message, retry) => {
               if (!retry) onLeave(message);
-              else setNote((n) => n ?? "The map is slow to answer. Still trying");
             },
             onStreet: setStreet,
             onHeld: setHeld,
@@ -446,10 +468,10 @@ export function World({ trip, profile, onLeave }: { trip: Trip; profile: Profile
           }}
         />
       )}
-      {!ready && <Veil label={view.label} note={view.phase === "lost" ? "Reaching for the connection" : note} onBack={() => onLeave()} />}
+      {(!ready || bound !== null) && <Veil label={bound ?? view.label} onBack={() => onLeave()} />}
       {ready && (
         <div className="hud">
-          {mode !== "postcard" && <div className="pill place"><Pin size={20} /><span>{view.label}</span>{street && !view.label.includes(street) && <small>{street}</small>}</div>}
+          {mode !== "postcard" && <PlacePill label={view.label} street={street} company={company} onGo={(place) => travel(hostTrip(place))} onVisit={(dest) => travel(hostTrip(dest))} />}
           {mode !== "postcard" && <RoomPill room={room} say={say} onLeave={() => onLeave()} />}
           {view.phase === "lost" && <div className="pill lost" role="status">Reconnecting…</div>}
           {toast && <div key={toast.id} className="toast" role="status">{toast.text}</div>}

@@ -102,6 +102,21 @@ export class Room {
     return p.id;
   }
 
+  /** Everyone moves here from another room, in the seats they already hold. Their decorations stay behind. */
+  adopt(from: Room) {
+    this.host = from.host;
+    this.together = from.together;
+    this.night = from.night;
+    const everyone = [...from.players.values()];
+    from.players.clear();
+    for (const p of everyone) {
+      const { send } = p;
+      this.players.set(p.id, { ...p, send: null, leftAt: send ? this.now() : p.leftAt, here: false, proposal: null, s: { x: 0, z: 0, vx: 0, vz: 0, yaw: 0 }, epoch: 0, queue: [], budget: 0, pose: null });
+      send?.({ t: "travel", label: this.origin.label });
+    }
+    this.want();
+  }
+
   resume(token: string, send: Send): string | null {
     const p = [...this.players.values()].find((q) => q.token === token);
     if (!p) return null;
@@ -112,7 +127,8 @@ export class Room {
     p.queue = [];
     p.epoch++;
     p.s.vx = p.s.vz = 0;
-    this.welcome(p);
+    if (p.here || p.id === this.host || this.players.get(this.host)?.here) this.welcome(p);
+    else this.waiting.push(() => this.holds(p.id, send) && this.welcome(p));
     this.all({ t: "online", id: p.id, online: true }, p);
     return p.id;
   }
