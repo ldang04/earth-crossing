@@ -23,6 +23,17 @@ pnpm dev
 
 Open http://localhost:5173. The room server and geocoder proxy run on port 8787.
 
+## Put it online
+
+The site is a Cloudflare Worker at https://planet-crossing.warrensandbox.fyi. Rooms and search run on your own computer, reached through a Cloudflare Tunnel, so they work only while it is awake and online.
+
+```bash
+pnpm online    # room server and tunnel, until Ctrl+C
+pnpm release   # build the site and publish it
+```
+
+After changing anything the server uses, publish and restart `pnpm online` together: a browser and server with different generators refuse to share a room. Restarting ends every open room. The tunnel needs `cloudflared` and its key in `~/.cloudflared`; neither the key nor the login belongs in this repo. Addresses and limits are in `deploy/` and `apps/server/src/limits.ts`.
+
 ## Two-window recipe
 
 1. Open http://localhost:5173. Make a doll, then tap one of the pictured places, or search for anywhere and pick a match.

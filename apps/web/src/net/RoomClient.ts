@@ -37,6 +37,7 @@ export const ERRORS: Record<RoomError, string> = {
   place: "That place didn’t make sense to the map. Try another nearby.",
   slow: "That was a lot of tries. Wait a moment, then try again.",
   server: "The map didn’t answer. Try again in a moment.",
+  busy: "Every room is taken right now. Try again in a little while.",
   moved: "You carried on in another window.",
 };
 const SEAT = "somewhere.seat";

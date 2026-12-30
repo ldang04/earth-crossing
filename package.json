@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "pnpm --parallel --filter @somewhere/server --filter @somewhere/web dev",
     "build": "pnpm --filter @somewhere/web build && pnpm --filter @somewhere/server build",
+    "online": "node deploy/online.mjs",
+    "release": "pnpm --filter @somewhere/web build && pnpm dlx wrangler@4.177.0 deploy --config deploy/wrangler.jsonc",
     "test": "pnpm --filter @somewhere/shared test && pnpm --filter @somewhere/scenes test && pnpm --filter @somewhere/server test",
     "test:e2e": "pnpm --filter @somewhere/web test:e2e",
     "lint": "pnpm -r lint"

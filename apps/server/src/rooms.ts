@@ -4,32 +4,16 @@ import { GENERATOR_VERSION, discoverTileTemplate, sampleElevation } from "@somew
 import { cleanCode, createOrigin, destinationById, type Arrival, type ClientMessage, type RoomError, type ServerMessage } from "@somewhere/shared";
 import { buildOffThread } from "./collision.ts";
 import { closeWorld, openWorld } from "./footprints.ts";
+import { Bucket, perVisitor, visitor } from "./limits.ts";
 import { Room, makeCode, type Send } from "./room.ts";
 
 const TICK_MS = 33;
 const rooms = new Map<string, Room>();
 
-/** Allows short bursts, then a steady rate. */
-class Bucket {
-  private left: number;
-  private at = Date.now();
-  constructor(private size: number, private perSecond: number) {
-    this.left = size;
-  }
-  take() {
-    const now = Date.now();
-    this.left = Math.min(this.size, this.left + ((now - this.at) / 1000) * this.perSecond);
-    this.at = now;
-    return this.left >= 1 && (this.left--, true);
-  }
-}
 // Codes are short, so guessing them has to be slow.
-const guesses = new Map<string, Bucket>();
-const guessing = (ip: string) => {
-  let b = guesses.get(ip);
-  if (!b) guesses.set(ip, (b = new Bucket(25, 0.4)));
-  return b;
-};
+const mayTry = perVisitor(25, 0.4);
+/** Every room keeps its streets in memory, so one machine only has space for so many. */
+const MAX_ROOMS = 40;
 
 type Spot = { lat: number; lon: number; label: string; arrival: Arrival | null };
 
@@ -92,10 +76,11 @@ function connect(ws: WebSocket, ip: string) {
   const enter = async (m: ClientMessage) => {
     if (m.t !== "host" && m.t !== "join" && m.t !== "resume") return;
     if (m.gen !== GENERATOR_VERSION) return refuse("version");
-    if (!guessing(ip).take()) return refuse("slow");
+    if (!mayTry(ip)) return refuse("slow");
     if (m.t === "host") {
       const spot = spotOf(m);
       if (!spot) return refuse("place");
+      if (rooms.size >= MAX_ROOMS) return refuse("busy");
       const opened = await openRoom(spot);
       if (ws.readyState !== ws.OPEN) return shut(opened);
       room = opened;
@@ -144,7 +129,7 @@ function connect(ws: WebSocket, ip: string) {
       if (room.host !== me) return;
       const spot = spotOf(m);
       if (!spot) return send({ t: "stay", code: "place" });
-      if (!guessing(ip).take()) return send({ t: "stay", code: "slow" });
+      if (!mayTry(ip)) return send({ t: "stay", code: "slow" });
       travel(room, me, spot).catch(() => send({ t: "stay", code: "server" }));
       return;
     }
@@ -160,9 +145,7 @@ export function attachRooms(server: http.Server) {
   wss.on("connection", (ws, req) => {
     alive.add(ws);
     ws.on("pong", () => alive.add(ws));
-    // On Cloudflare every visitor arrives through the same proxy, which alone can say who is behind it.
-    const via = process.env.SOMEWHERE_BEHIND_CLOUDFLARE ? req.headers["cf-connecting-ip"] : undefined;
-    connect(ws, String(via ?? req.socket.remoteAddress ?? ""));
+    connect(ws, visitor(req));
   });
   setInterval(() => {
     for (const room of rooms.values()) {
@@ -176,6 +159,5 @@ export function attachRooms(server: http.Server) {
       alive.delete(ws);
       ws.ping();
     }
-    if (guesses.size > 5000) guesses.clear();
   }, 10_000);
 }

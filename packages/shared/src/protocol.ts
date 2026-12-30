@@ -42,7 +42,7 @@ export type ClientMessage =
   | { t: "ping"; c: number }
   | { t: "leave" };
 
-export type RoomError = "missing" | "full" | "version" | "place" | "slow" | "server" | "moved";
+export type RoomError = "missing" | "full" | "version" | "place" | "slow" | "server" | "moved" | "busy";
 
 export type ServerMessage =
   | { t: "welcome"; you: string; token: string; code: string; origin: WorldOrigin; pins: WorldPins; spawn: { x: number; z: number; yaw: number } | null; arrival: Arrival | null; state: MoveState | null; epoch: number; players: PlayerInfo[]; props: Prop[]; together: boolean; night: boolean; photo: PhotoState | null; now: number }

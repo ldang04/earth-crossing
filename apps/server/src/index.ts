@@ -1,6 +1,7 @@
 import http from "node:http";
 import { parseCoordinateQuery, type PlaceHit } from "@somewhere/shared";
 import { serveFootprints, warmFootprints } from "./footprints.ts";
+import { perVisitor, visitor } from "./limits.ts";
 import { PORT } from "./port.ts";
 import { attachRooms } from "./rooms.ts";
 
@@ -149,6 +150,9 @@ async function searchNominatim(query: string): Promise<PlaceHit[]> {
   });
 }
 
+/** The free geocoders ask for restraint, and typing a name takes a handful of searches. */
+const maySearch = perVisitor(30, 1);
+
 const server = http.createServer(async (req, res) => {
   if (!req.url) {
     send(res, 400, { error: "Missing URL" });
@@ -174,6 +178,10 @@ const server = http.createServer(async (req, res) => {
       send(res, 200, { results: [] });
       return;
     }
+    if (!maySearch(visitor(req))) {
+      send(res, 429, { error: "Too many searches", results: [] });
+      return;
+    }
     try {
       const results = await geocode(q);
       send(res, 200, { results });
@@ -186,7 +194,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 attachRooms(server);
-server.listen(PORT, () => {
+server.listen(PORT, process.env.SOMEWHERE_HOST, () => {
   warmFootprints();
   console.log(`Planet Crossing listening on http://localhost:${PORT}`);
 });
