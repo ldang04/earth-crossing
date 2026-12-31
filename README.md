@@ -54,11 +54,14 @@ Good places to try: `Cortina d'Ampezzo`, `Hoi An, Vietnam`, `Grove Street, New Y
 | --- | --- |
 | `W` `A` `S` `D` or arrows | Walk |
 | `Shift` | Jog |
-| Drag, scroll | Turn and zoom the camera |
-| `V` | Eye-level view |
+| Drag | Look around, from straight down to the sky |
+| Scroll or pinch | Zoom, from first person to high over the roofs |
+| `V` | Jump between near and far |
+| `L` | Mouse lock: the mouse turns the view by itself, `Esc` frees it |
 | Click or `P` | Point at something |
 | `E` | Wave, or blow out and light candles |
-| `1` `2` `3` | Laugh, heart, cheer |
+| `G` | Pick from sixteen emotes. `1`-`9` play the first ones directly: happy, heart, surprised, blushing, sad, rain cloud, angry, sleepy, laugh |
+| `/` or `Enter` | Say something: `Enter` sends, `Esc` goes back to walking |
 | `B` | Decorate: pick a set (Birthday, Picnic, Stargazing, Camping), `1`-`5` choose, `R` rotate, `Enter` place, `Delete` put away |
 | `N` | Day or night, for everyone in the room |
 | `C` | Postcard camera |
@@ -70,6 +73,10 @@ Phones get a thumb stick and buttons for the same actions.
 - Rooms live in the server's memory. They end when everyone leaves or the server restarts.
 - A dropped connection keeps its place for 60 seconds. If the host leaves, a guest becomes host.
 - Click the place name, top left, to go somewhere else: search for anywhere, or pick a suggested place. The host takes everyone along under the same room code, and decorations stay behind. A guest sets off alone into a new room.
+- Walk off any edge and you land on whatever is below; there is no jump button and no harm in it. Steps and ramps are the only way back up. Ground too steep to stand on carries you down to ground that isn't. Water, walls and railings still stop you.
+- What you say appears in a bubble over your head for a few seconds, up to 120 characters. The room passes it to the people there and keeps nothing, so anyone who arrives later sees nothing earlier.
+- Some emotes last until you walk away. In the postcard camera the same sheet gives you poses, and everyone's card comes out the same.
+- The eye button, top right, has the camera settings: Classic or Follow, turning speed, inversion and mouse lock. They are remembered in your browser.
 - A room holds up to 32 decorations, mixed from any set. Blankets can be walked on and have things set out on them. Campfires light and go out with `E`, like candles. Tables need ground flatter than 8 degrees, so steep streets refuse them.
 - Anyone who may decorate can switch the room between day and night. The stars are the real ones over that place at ten in the evening, on today's date. The moon is only for light and is not where the real one is.
 - Added outlines never cross a road or another building. Doubtful detections, specks and duplicates are left out.
@@ -92,6 +99,7 @@ npx tsx scripts/audit.mts "Jemaa el-Fnaa, Marrakesh"  # overlaps, and browser ag
 node scripts/cost.mjs "Jemaa el-Fnaa, Marrakesh"      # time to first walk, p50/p95 frame time, triangles; then `off` leaves out added outlines, and a site URL measures another server
 npx tsx scripts/inspect.mts "Jemaa el-Fnaa, Marrakesh" 40  # each nearby building's record and design, walls and gates
 node scripts/views.mjs views.json out/ [siteUrl]        # photographs from fixed camera positions, for before and after
+npx tsx scripts/trapped.mts                             # after changing a landmark: places someone could fall into and never leave
 npx tsx scripts/doors.mts <alias>                       # walks out of every front door near an aliased place
 ```
 

@@ -98,7 +98,7 @@ const window = { glass: "#3A4650", frame: TRIM };
 
 export const columbia: LandmarkRecord = {
   id: "low-library-steps",
-  version: 1,
+  version: 2,
   family: "single",
   identity: { wikidata: "Q4733573", osm: ["node/3835410688", "way/274995757", "way/387468092", "way/1504591212", "way/726177750"] },
   anchor: { lat: 40.80783, lon: -73.96213 },
@@ -129,11 +129,11 @@ export const columbia: LandmarkRecord = {
     ...mirror([{ from: [20.5, -84], to: [44, -8.2] }]).map(({ from, to }) => ({ shape: "terrace" as const, from, to, y0: PLAZA - 1, y1: TERRACE, side: GRANITE, top: PAVING, beds: [{ from: [from[0] + Math.sign(from[0]) * 5.6, -26] as XZ, to: [to[0] - Math.sign(to[0]) * 5, -10.4] as XZ }] })),
     { shape: "flight", foot: [0.3, -8.4], head: [0.3, -19.6], half: 15.2, y0: TERRACE, y1: PORTICO, steps: 26, skin: STEP },
     { shape: "terrace", from: [-31.2, -83], to: [32.2, -19.6], y0: TERRACE, y1: PORTICO, side: GRANITE, top: PAVING },
-    // Great blocks either side of the upper flight, carrying bronze bowls.
+    // Great blocks either side of the upper flight, carrying bronze bowls. Their tops can be walked out on and off.
     ...[-1, 1].flatMap((s) => [
-      { shape: "terrace" as const, from: [0.3 + s * 15.2, -19.7] as XZ, to: [0.3 + s * 18.4, -13.6] as XZ, y0: TERRACE, y1: PORTICO, side: GRANITE, top: { ...GRANITE, finish: "plain" as const }, walk: false },
-      { shape: "terrace" as const, from: [0.3 + s * 15.2, -13.6] as XZ, to: [0.3 + s * 18.4, -8.2] as XZ, y0: TERRACE, y1: 6.2, side: GRANITE, top: { ...GRANITE, finish: "plain" as const }, walk: false },
-      { shape: "turned" as const, at: [0.3 + s * 16.8, -10.9] as XZ, skin: { color: "#6F6248", finish: "bronze" as const }, sides: 24, profile: [[0.55, 6.2], [0.5, 6.32], [0.2, 6.45], [0.16, 6.9], [0.3, 7], [0.85, 7.3], [1.02, 7.62], [1.06, 7.7], [0.94, 7.7], [0.6, 7.45], [0.01, 7.4]] as Array<[number, number]> },
+      { shape: "terrace" as const, from: [0.3 + s * 15.2, -19.7] as XZ, to: [0.3 + s * 18.4, -13.6] as XZ, y0: TERRACE, y1: PORTICO, side: GRANITE, top: { ...GRANITE, finish: "plain" as const } },
+      { shape: "terrace" as const, from: [0.3 + s * 15.2, -13.6] as XZ, to: [0.3 + s * 18.4, -8.2] as XZ, y0: TERRACE, y1: 6.2, side: GRANITE, top: { ...GRANITE, finish: "plain" as const } },
+      { shape: "turned" as const, at: [0.3 + s * 16.8, -10.9] as XZ, skin: { color: "#6F6248", finish: "bronze" as const }, sides: 24, solid: 0.9, profile: [[0.55, 6.2], [0.5, 6.32], [0.2, 6.45], [0.16, 6.9], [0.3, 7], [0.85, 7.3], [1.02, 7.62], [1.06, 7.7], [0.94, 7.7], [0.6, 7.45], [0.01, 7.4]] as Array<[number, number]> },
       // The fountains on the plaza.
       { shape: "turned" as const, at: [s * 31.8, 20.4] as XZ, skin: { ...GRANITE, finish: "plain" as const }, sides: 40, solid: 3, profile: [[3, PLAZA], [3, 1.9], [2.7, 1.98], [2.62, 1.8]] as Array<[number, number]> },
       { shape: "turned" as const, at: [s * 31.8, 20.4] as XZ, skin: { color: "#7FB6BC", finish: "plain" as const }, sides: 40, profile: [[2.64, 1.8], [0.01, 1.82]] as Array<[number, number]> },

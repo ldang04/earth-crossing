@@ -67,5 +67,7 @@ export const sound = {
   ping: () => { note(988, 0, 0.16, 0.5); note(1319, 0.08, 0.26, 0.45); },
   tick: () => note(740, 0, 0.09, 0.7, "triangle"),
   shutter: () => { puff(0, 0.05, 3200, 1.2); puff(0.07, 0.07, 2100, 1); },
+  /** Feet landing from a height: a soft thump, fuller the faster it was. */
+  land: (speed: number) => { const k = Math.min(1, speed / 16); note(120 - k * 30, 0, 0.14, 0.35 + k * 0.5, "sine", 0.55); puff(0, 0.12 + k * 0.1, 420, 0.3 + k * 0.5); },
   blow: () => { puff(0, 0.5, 700, 0.8); [880, 1109, 1319, 1760].forEach((f, i) => note(f, 0.45 + i * 0.07, 0.3, 0.35, "triangle")); },
 };

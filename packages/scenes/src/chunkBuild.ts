@@ -9,7 +9,7 @@ import { buildStreets, buildWater } from "./streets.ts";
 import { KIND, PlacementAccum, SurfaceAccum, hexToRgb } from "./surface.ts";
 
 /** Bump whenever a change would move geometry or colliders. Rooms refuse to mix versions. */
-export const GENERATOR_VERSION = 21;
+export const GENERATOR_VERSION = 22;
 
 function collisionOf(ctx: ChunkContext, circles: Float32Array): CollisionPayload {
   const doors: number[] = [];

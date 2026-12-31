@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import {
-  PROP_SPECS, REFUSALS, TICK, TABLE_TOP, chunkCoord, chunkKey, findSpawn, judge, pointInRing, quantizeInput, solidCircles, stepMovement, worldPose,
+  PROP_SPECS, REFUSALS, TICK, TABLE_TOP, chunkCoord, chunkKey, findSpawn, judge, pointInRing, quantizeInput, solidCircles, span, standing, stepMovement, worldPose,
   type Arrival as Arrivals, type AvatarSpec, type EmoteKind, type MoveInput, type MoveState, type Prop, type PropKind, type RoadSample, type ServerMessage, type Shot, type Verdict,
 } from "@somewhere/shared";
 import { Doll } from "../doll/Doll.ts";
@@ -77,6 +77,8 @@ export class Game {
   private prev: MoveState;
   private acc = 0;
   private y = 0;
+  /** The height `y` was last eased toward. */
+  private yTo = 0;
   private street: string | null = null;
   private streetAt = 0;
   private dead = false;
@@ -111,7 +113,7 @@ export class Game {
     this.diorama = new Diorama(this.streamer);
     this.scene.add(this.diorama.root);
     this.epoch = welcome.epoch;
-    const at = welcome.state ?? { ...(welcome.spawn ?? { x: 0, z: 0, yaw: 0 }), vx: 0, vz: 0 };
+    const at = welcome.state ?? { ...(welcome.spawn ?? { x: 0, z: 0, yaw: 0 }), vx: 0, vz: 0, y: 0, vy: 0 };
     this.state = { ...at };
     this.prev = { ...at };
     this.stopHearing = room.hear((m) => this.hear(m));
@@ -165,7 +167,7 @@ export class Game {
       case "ack":
         return this.reconcile(m.e, m.seq, m.s);
       case "snap":
-        for (const [id, x, z, yaw, speed] of m.p) this.remotes.get(id)?.push(m.now, x, z, yaw, speed);
+        for (const [id, ...at] of m.p) this.remotes.get(id)?.push(m.now, ...at);
         return;
       case "emote":
         // Someone whose street has not loaded would only start it once it no longer means anything.
@@ -268,14 +270,14 @@ export class Game {
     }
     this.asked = true;
     this.room.send({ t: "ready", x: spawn.x, z: spawn.z, yaw: spawn.yaw });
-    this.begin({ x: spawn.x, z: spawn.z, vx: 0, vz: 0, yaw: spawn.yaw }, true, spawn.snapped);
+    this.begin(standing(s.collision, spawn.x, spawn.z, spawn.yaw), true, spawn.snapped);
   }
 
   /** First steps. Coming back after a reload skips the flourish. */
   private begin(at: MoveState, flourish: boolean, snapped: boolean) {
     this.state = { ...at };
     this.prev = { ...at };
-    this.y = this.streamer.collision.height(at.x, at.z);
+    this.y = this.yTo = at.y;
     this.rig.snapTo(at.x, this.y, at.z, at.yaw);
     this.ready = true;
     prepare();
@@ -296,6 +298,7 @@ export class Game {
     this.slip.x += this.prev.x - s.x;
     this.slip.z += this.prev.z - s.z;
     if (Math.hypot(this.slip.x, this.slip.z) > 6) this.slip = { x: 0, z: 0 };
+    this.yTo += s.y - this.prev.y;
     this.state = { ...s };
     this.prev = { ...s };
   }
@@ -306,7 +309,7 @@ export class Game {
     const i = this.sent.findIndex((m) => m.seq === seq);
     const mine = this.sent[i]?.after;
     this.sent = this.sent.filter((m) => m.seq > seq);
-    if (mine && Math.hypot(mine.x - s.x, mine.z - s.z) < 0.02) return;
+    if (mine && span(mine.x - s.x, mine.z - s.z, mine.y - s.y) < 0.02) return;
     this.corrections++;
     const next = { ...s };
     const replay = (runs: Run[]) => {
@@ -401,7 +404,8 @@ export class Game {
     const x = near.reduce((s, r) => s + r.x, this.state.x) / n;
     const z = near.reduce((s, r) => s + r.z, this.state.z) / n;
     const spread = near.reduce((s, r) => Math.max(s, Math.hypot(r.x - x, r.z - z)), 0);
-    this.rig.frame(new THREE.Vector3(x, this.streamer.collision.height(x, z), z), this.state.yaw + Math.PI, 0.78 + spread * 0.13);
+    const y = near.reduce((s, r) => s + r.y, this.y) / n;
+    this.rig.frame(new THREE.Vector3(x, y, z), this.state.yaw + Math.PI, 0.78 + spread * 0.13);
     this.framing = true;
     this.release();
     this.lastShot = "";
@@ -489,18 +493,18 @@ export class Game {
   private async expose(m: Extract<ServerMessage, { t: "shutter" }>) {
     const { shot } = m.photo;
     const eye = new THREE.Vector3(shot.x, shot.y, shot.z);
-    const world = this.streamer.collision;
     const cast = new Map(m.p.map((p) => [p[0], p]));
     const dolls: Array<[string, Doll]> = [[this.room.view.me, this.doll], ...[...this.remotes].map(([id, r]) => [id, r.doll] as [string, Doll])];
     for (const [id, doll] of dolls) {
       const p = cast.get(id);
       doll.root.visible = Boolean(p);
       if (!p) continue;
-      const [, x, z, yaw, pose, speed] = p;
-      doll.root.position.set(x, world.height(x, z), z);
+      const [, x, z, yaw, pose, speed, y, vy] = p;
+      doll.root.position.set(x, y, z);
+      doll.falling = -vy;
       doll.root.rotation.y = yaw;
       doll.root.updateMatrixWorld(true);
-      doll.glance = company(id, m.p.map(([q, qx, qz]) => [q, qx, world.height(qx, qz), qz]));
+      doll.glance = company(id, m.p.map(([q, qx, qz, , , , qy]) => [q, qx, qy, qz]));
       doll.strike(pose, yaw, speed, m.now / 1000);
     }
     this.stand.group.visible = false;
@@ -648,7 +652,7 @@ export class Game {
     for (const p of props.values()) {
       if (!PROP_SPECS[p.kind].fire) continue;
       const pose = worldPose(p, props);
-      const d = Math.hypot(pose.x - this.state.x, pose.z - this.state.z);
+      const d = Math.hypot(pose.x - this.state.x, pose.z - this.state.z, world.height(pose.x, pose.z) - this.y);
       if (d < best) {
         best = d;
         near = { id: p.id, lit: p.lit };
@@ -704,12 +708,14 @@ export class Game {
     while (this.acc >= TICK) {
       this.acc -= TICK;
       this.prev = { ...this.state };
-      const moving = input.mx !== 0 || input.mz !== 0 || this.state.vx !== 0 || this.state.vz !== 0;
-      if (moving && connected) {
+      const { vx, vz, vy } = this.state;
+      const moving = input.mx !== 0 || input.mz !== 0 || vx !== 0 || vz !== 0;
+      // A fall goes on without any keys, and even without the room, which will have seen the same landing.
+      if (vy !== 0 || (moving && connected)) {
         // Standing still changes nothing, so those ticks are never sent.
         this.face = null;
         stepMovement(this.state, input, streamer.collision, this.solids);
-        this.record(input);
+        if (connected) this.record(input);
       }
       if (++this.ticks >= 3) this.flush();
     }
@@ -735,15 +741,23 @@ export class Game {
       this.doll.root.visible = this.arrival.visible;
       if (this.arrival.done) this.arrival = null;
     }
-    this.y += (streamer.collision.height(x, z) - this.y) * (1 - Math.exp(-dt / 0.045));
+    // On the ground the feet ease over kerbs and stairs. In the air they are exactly where the fall has them.
+    const aloft = state.vy !== 0 || prev.vy !== 0;
+    const to = aloft ? prev.y + (state.y - prev.y) * a : streamer.collision.height(x, z);
+    if (aloft) this.y += to - this.yTo;
+    this.yTo = to;
+    this.y += (to - this.y) * (1 - Math.exp(-dt / 0.045));
     this.doll.root.position.set(x, this.y, z);
     this.doll.root.rotation.y = this.shownYaw;
+    this.doll.falling = -state.vy;
     this.doll.update(dt, speed, this.shownYaw);
+    this.touchdown(this.doll, x, this.y, z, true);
 
     let friend: Remote | null = null;
     let near = 4.5;
     for (const r of this.remotes.values()) {
       r.update(dt, room.now(), streamer.collision);
+      this.touchdown(r.doll, r.x, r.y, r.z, false);
       const d = Math.hypot(r.x - x, r.z - z);
       if (r.loaded && d < near) {
         near = d;
@@ -790,6 +804,13 @@ export class Game {
     } else this.mark(x, z);
   }
 
+  /** A little dust where somebody lands from a height, and a thump if it was us. */
+  private touchdown(doll: Doll, x: number, y: number, z: number, mine: boolean) {
+    if (doll.landed < 6) return;
+    if (!calm()) this.effects.dust(x, y, z, doll.landed);
+    if (mine) sound.land(doll.landed);
+    doll.landed = 0;
+  }
   private aimPoint(fallback: THREE.Vector3) {
     const s = this.room.view.photo?.shot;
     return this.framing ? this.rig.focus : s ? new THREE.Vector3(s.tx, s.ty, s.tz) : fallback;

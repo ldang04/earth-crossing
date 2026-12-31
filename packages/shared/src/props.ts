@@ -128,7 +128,7 @@ export type Verdict = { ok: boolean; reason: Refusal | null; prop: Pick<Prop, "x
  * The only placement rule book. The browser runs it for the ghost, and the room server runs it again before
  * committing, so a green ghost and an accepted prop mean the same thing.
  */
-export function judge(world: CollisionWorld, props: ReadonlyMap<string, Prop>, want: Candidate, actor: { x: number; z: number }, people: ReadonlyArray<{ x: number; z: number }> = []): Verdict {
+export function judge(world: CollisionWorld, props: ReadonlyMap<string, Prop>, want: Candidate, actor: { x: number; z: number; y?: number }, people: ReadonlyArray<{ x: number; z: number }> = []): Verdict {
   const spec = PROP_SPECS[want.kind];
   const yaw = Math.atan2(Math.sin(want.yaw), Math.cos(want.yaw));
   const others = [...props.values()].filter((p) => p.id !== want.id);
@@ -164,6 +164,8 @@ export function judge(world: CollisionWorld, props: ReadonlyMap<string, Prop>, w
   for (const [x, z, r] of circles) {
     if (!world.hasAt(x, z)) return fail("unknown");
     if (world.inWater(x, z)) return fail("water");
+    // Hands reach over a kerb or a low ledge, not to the foot of a cliff.
+    if (actor.y !== undefined && Math.abs(world.height(x, z) - actor.y) > PLACE_REACH) return fail("far");
     if (world.slope(x, z, Math.max(0.5, r)) > Math.tan((8 * Math.PI) / 180)) return fail("steep");
     if (world.nearDoor(x, z, r + 0.75)) return fail("door");
     if (world.blocked(x, z, r + 0.05)) return fail("wall");

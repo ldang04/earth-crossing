@@ -109,6 +109,12 @@ export class Doll {
   glance: THREE.Vector3 | null = null;
   /** In a picture: no idle stretching or hat tugging. */
   still = false;
+  /** Metres per second downward, or 0 with feet on something. */
+  falling = 0;
+  /** How fast they were falling when they touched down in the last update. Whoever answers it sets it back to 0. */
+  landed = 0;
+  private air = { t: 0, speed: 0, k: 0 };
+  private blob: THREE.Mesh;
 
   constructor(spec: AvatarSpec, name = "") {
     this.name = name;
@@ -139,7 +145,7 @@ export class Doll {
     );
     blob.rotation.x = -Math.PI / 2;
     blob.position.y = 0.025;
-    this.root.add(blob);
+    this.root.add((this.blob = blob));
     this.props = new EmoteProps(headJ);
     this.root.add(this.props.root);
     this.setSpec(spec);
@@ -361,6 +367,8 @@ export class Doll {
         m.keep = false;
         m.until = Math.min(m.until, m.t + 0.22);
       }
+      // So does the ground going from under you.
+      if (this.falling > 2) m.until = Math.min(m.until, m.t + 0.15);
       // A mood from before the camera came out is not part of the picture. Poses are chosen while it stands there.
       if (this.still && !m.keep && m.until === Infinity) m.until = m.t + 0.3;
       if (!m.stood) {
@@ -384,6 +392,36 @@ export class Doll {
         w.headY = Math.max(-0.85, Math.min(0.85, ang));
         w.headX += Math.max(-0.35, Math.min(0.35, -Math.atan2(local.y - 0.85, Math.hypot(local.x, local.z)) * 0.6));
       }
+    }
+
+    // In the air: arms float up, legs hang loose, and on landing the knees take it.
+    const air = this.air;
+    if (this.falling > 0) {
+      air.t += dt;
+      air.speed = this.falling;
+    } else if (air.t > 0) {
+      this.landed = air.speed;
+      if (air.speed > 4) this.bounce(Math.min(1.5, air.speed / 10) * (calm() ? 0.4 : 1));
+      air.t = 0;
+    }
+    air.k = damp(air.k, this.falling > 0 ? Math.min(1, air.t / 0.16) : 0, 0.05, dt);
+    this.blob.visible = air.k < 0.5;
+    if (air.k > 0.01) {
+      const { k } = air;
+      const paddle = calm() ? 0 : Math.sin(air.t * 13) * 0.16;
+      const to = (from: number, v: number) => from + (v - from) * k;
+      w.armL = [to(w.armL[0], -0.25 + paddle), 0, to(w.armL[2], 1.75 + paddle)];
+      w.armR = [to(w.armR[0], -0.25 - paddle), 0, to(w.armR[2], -1.75 + paddle)];
+      w.elbowL = to(w.elbowL, -0.35);
+      w.elbowR = to(w.elbowR, -0.35);
+      w.legL = to(w.legL, 0.3 + paddle);
+      w.legR = to(w.legR, -0.12 - paddle);
+      w.kneeL = to(w.kneeL, 0.6);
+      w.kneeR = to(w.kneeR, 0.35);
+      w.hipY = to(w.hipY, 0);
+      w.lean = to(w.lean, 0.06);
+      w.headX = to(w.headX, 0.12);
+      if (k > 0.5) want = "surprise";
     }
 
     // Ease everything, so poses melt into each other.

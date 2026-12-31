@@ -15,7 +15,7 @@ export const EMOTE_KINDS = [
 ] as const;
 export type EmoteKind = (typeof EMOTE_KINDS)[number];
 
-export type PlayerInfo = { id: string; name: string; avatar: AvatarSpec; host: boolean; online: boolean; x: number; z: number; yaw: number; here: boolean };
+export type PlayerInfo = { id: string; name: string; avatar: AvatarSpec; host: boolean; online: boolean; x: number; z: number; yaw: number; here: boolean; y: number };
 
 /** Where the tripod stands. Everyone renders the postcard from exactly this. */
 export type Shot = { x: number; y: number; z: number; tx: number; ty: number; tz: number; fov: number; filter: number; stamp: boolean };
@@ -63,7 +63,8 @@ export type ServerMessage =
   /** Stand exactly here. Moves from an older epoch are void. */
   | { t: "warp"; epoch: number; s: MoveState; arrive: boolean }
   | { t: "ack"; e: number; seq: number; s: MoveState }
-  | { t: "snap"; now: number; p: Array<[id: string, x: number, z: number, yaw: number, speed: number]> }
+  /** `y` is the height of the feet, and `vy` how fast they are falling: 0 for anybody who stands. */
+  | { t: "snap"; now: number; p: Array<[id: string, x: number, z: number, yaw: number, speed: number, y: number, vy: number]> }
   | { t: "emote"; id: string; kind: EmoteKind }
   | { t: "point"; id: string; x: number; y: number; z: number }
   /** `ref` comes back only to whoever said it, so they know it got through. */
@@ -78,5 +79,5 @@ export type ServerMessage =
   | { t: "night"; on: boolean; by: string }
   | { t: "photo"; photo: PhotoState | null; why?: string }
   /** Exactly how everyone stood when the picture was taken, so every postcard matches. A pose is there only if they chose one. */
-  | { t: "shutter"; now: number; photo: PhotoState; p: Array<[id: string, x: number, z: number, yaw: number, pose: EmoteKind | null, speed: number]> }
+  | { t: "shutter"; now: number; photo: PhotoState; p: Array<[id: string, x: number, z: number, yaw: number, pose: EmoteKind | null, speed: number, y: number, vy: number]> }
   | { t: "pong"; c: number; now: number };
