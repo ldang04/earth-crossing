@@ -6,6 +6,7 @@ import { Bag, Camera, Check, Chevron, Close, Copy, Door, Link, Plane, Smile } fr
 import { sound } from "../ui/sound.ts";
 import { Darkroom } from "../photo/Darkroom.tsx";
 import type { Postcard } from "../photo/postcard.ts";
+import { Chat, leavingChat } from "./Chat.tsx";
 import { propPortraits } from "./Decor.ts";
 import type { Game, GameEvents } from "./Game.ts";
 import { PlacePill } from "./PlacePill.tsx";
@@ -458,7 +459,7 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
               if (!touch) g.commit();
               return;
             }
-            if (mode === "postcard") return;
+            if (mode === "postcard" || leavingChat()) return;
             const at = g.ready && g.pick(x, y);
             if (at) g.point(at);
           }}
@@ -478,6 +479,7 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
           {coach && !touch && <button type="button" className="coach" onClick={() => setCoach(false)}><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk <kbd>Shift</kbd> jog <span>Drag to look, click to point</span><Close /></button>}
           {touch && mode !== "arrange" && !card && <Stick />}
           {reach && mode === "walk" && <button type="button" className="pill reach" onClick={() => game?.interact()}><kbd>E</kbd> {{ blow: "Blow out the candles", light: "Light the candles", douse: "Put out the fire", kindle: "Light the fire" }[reach]}</button>}
+          {game && <Chat room={room} game={game} mode={mode} />}
           {mode === "arrange" && game && <Tray game={game} held={held} count={view.props.size} allowed={allowed} set={set} onSet={setSet} onClose={() => arrange(false)} />}
           {mode === "postcard" && game && <Darkroom room={room} game={game} photo={photo} mine={photo ? mine : wasMine.current} card={card} poses={touch ? EMOTES : null} onPose={emote} onClose={packUp} onAgain={plant} />}
           {flash > 0 && <div key={flash} className="flash" />}

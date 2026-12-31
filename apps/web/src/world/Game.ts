@@ -6,6 +6,7 @@ import {
 import { Doll } from "../doll/Doll.ts";
 import type { RoomClient, Welcome } from "../net/RoomClient.ts";
 import { BLUR, develop, frameShare, scaleFov, tripod, type Postcard } from "../photo/postcard.ts";
+import { Bubbles } from "../ui/Bubbles.ts";
 import { Markers, type Mark } from "../ui/Markers.ts";
 import { sound } from "../ui/sound.ts";
 import { CameraRig } from "./CameraRig.ts";
@@ -63,6 +64,7 @@ export class Game {
   readonly streamer: ChunkStreamer;
   readonly diorama: Diorama;
   readonly markers: Markers;
+  readonly bubbles: Bubbles;
   state: MoveState;
   ready = false;
   /** Average frame time, for quality decisions and tests. */
@@ -97,6 +99,7 @@ export class Game {
     gl.toneMapping = THREE.NoToneMapping;
     this.pipeline = new Pipeline(gl);
     this.markers = new Markers(overlay);
+    this.bubbles = new Bubbles(overlay);
     this.doll = new Doll(avatar);
     this.doll.root.visible = false;
     this.scene.add(this.doll.root, this.effects.root, this.decor.root, this.stand.group);
@@ -762,8 +765,10 @@ export class Game {
       data.chunks = String(streamer.chunks.size);
     }
     this.draw();
-    if (posing) this.markers.clear();
-    else this.mark(x, z);
+    if (posing) {
+      this.markers.clear();
+      this.bubbles.hide();
+    } else this.mark(x, z);
   }
 
   private aimPoint(fallback: THREE.Vector3) {
@@ -800,6 +805,9 @@ export class Game {
       marks.push({ id: p.id, kind: "friend", text: p.online ? p.name : `${p.name} is reconnecting`, at: r.head, metres: Math.hypot(r.x - x, r.z - z), faint: !p.online, visible: !r.arrival });
     }
     this.markers.update(marks, this.camera);
+    const heads = [...this.remotes.values()].map((r) => ({ id: r.id, at: r.head }));
+    heads.push({ id: this.room.view.me, at: new THREE.Vector3(x, this.y + 1.95, z) });
+    this.bubbles.update(heads, this.camera, this.markers);
   }
 
   private draw() {
@@ -817,6 +825,7 @@ export class Game {
     this.dead = true;
     this.stopHearing();
     this.markers.clear();
+    this.bubbles.clear();
     for (const r of this.remotes.values()) r.doll.dispose();
     this.effects.dispose();
     this.decor.dispose();
