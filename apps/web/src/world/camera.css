@@ -1,0 +1,27 @@
+/* The camera settings, under the room pill, and the dot in the middle while the mouse is locked. */
+.look { position: absolute; top: 74px; right: 18px; }
+.look-button { width: 46px; height: 46px; }
+.look-card { position: absolute; top: 56px; right: 0; width: 272px; max-height: calc(100dvh - 150px); padding: 12px; overflow-y: auto; animation: rise 0.2s; }
+.look-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0; padding: 4px; border: 0; border-radius: 22px; background: #f7e9d6; }
+.look-modes legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.look-modes label { position: relative; cursor: pointer; }
+.look-modes input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.look-modes span { display: grid; place-items: center; height: 36px; border-radius: 18px; font: 700 17px/1 var(--round); transition: background 0.18s, color 0.18s; }
+.look-modes input:checked + span { background: var(--tomato); color: #fff8ec; }
+.look-modes input:focus-visible + span { outline: 3px solid #5b84b5; outline-offset: 2px; }
+.look-what { margin: 6px 10px 8px; color: var(--soft); font-size: 14px; font-weight: 600; line-height: 1.3; }
+.look-speed { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 8px 10px 10px; border-top: 2px solid var(--line); }
+.look-speed span + span { color: var(--soft); }
+.look-speed input { grid-column: 1 / -1; width: 100%; height: 22px; margin: 0; accent-color: var(--tomato); cursor: pointer; }
+.look-card .switch kbd { margin-left: 4px; }
+
+.look-middle { position: absolute; top: 50%; left: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #fffaf0; box-shadow: 0 0 0 1.5px rgba(66, 41, 30, 0.55); opacity: 0; pointer-events: none !important; }
+.look-middle[data-locked="true"] { opacity: 0.9; pointer-events: auto !important; }
+.look-hint { position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 16px; border-radius: 20px; background: rgba(255, 250, 240, 0.94); box-shadow: var(--lift); white-space: nowrap; pointer-events: none !important; }
+.look-hint { animation: look-hint 5s both; }
+.hud:has(.coach) .look-hint { bottom: 98px; }
+@keyframes look-hint { 0% { opacity: 0; } 5%, 85% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+
+@media (max-width: 860px) {
+  .look { top: 66px; right: 12px; }
+}
