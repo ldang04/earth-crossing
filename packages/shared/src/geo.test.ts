@@ -3,7 +3,7 @@ import { createOrigin, parseCoordinateQuery, project, unproject, span } from "./
 import { findSpawn } from "./spawn.ts";
 import { CollisionWorld } from "./collisionWorld.ts";
 import { GROUND_SEGS } from "./ground.ts";
-import { quantizeInput, stepMovement } from "./movement.ts";
+import { quantizeInput, standing, stepMovement } from "./movement.ts";
 import type { CollisionPayload } from "./types.ts";
 
 const square = (x: number, z: number, r: number) => ({
@@ -60,7 +60,7 @@ describe("collision world", () => {
 describe("movement", () => {
   const run = () => {
     const w = world();
-    const s = { x: 10, z: 20, vx: 0, vz: 0, yaw: 0 };
+    const s = standing(w, 10, 20);
     for (let i = 0; i < 600; i++) stepMovement(s, quantizeInput(1, 0.03, i > 200), w);
     return s;
   };
@@ -69,7 +69,7 @@ describe("movement", () => {
   });
   it("never passes through a wall", () => {
     const w = world();
-    const s = { x: 10, z: 20, vx: 0, vz: 0, yaw: 0 };
+    const s = standing(w, 10, 20);
     for (let i = 0; i < 900; i++) stepMovement(s, quantizeInput(1, 0, true), w);
     expect(s.x).toBeLessThan(18);
   });

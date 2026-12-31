@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
-  CODE_ALPHABET, CollisionWorld, EMOTE_KINDS, MAX_PLAYERS, PROP_KINDS, PROP_SPECS, TICK, chunkCoord, chunkKey, judge, sanitizeAvatar, sanitizeName, solidCircles, stepMovement, worldPose,
+  CODE_ALPHABET, CollisionWorld, EMOTE_KINDS, MAX_PLAYERS, PROP_KINDS, PROP_SPECS, TICK, chunkCoord, chunkKey, judge, sanitizeAvatar, sanitizeName, solidCircles, standing, stepMovement, worldPose,
   type AvatarSpec, type Arrival, type ClientMessage, type EmoteKind, type MoveState, type PhotoState, type PlayerInfo, type Prop, type ServerMessage, type Shot, type WorldOrigin, type WorldPins,
 } from "@somewhere/shared";
 import type { BuildChunk } from "./collision.ts";
@@ -11,6 +11,11 @@ const COUNT_MS = 3300;
 const SNAP_MS = 66;
 /** Seconds of saved-up walking accepted at once after a hiccup. */
 const BURST = 1.5;
+/** A faller who has said nothing for this long is brought down by the room, so nobody is left hanging in the air. */
+const HUSH_MS = 1000;
+const STILL = { mx: 0, mz: 0, jog: false };
+/** Longer than any fall there is. */
+const LONGEST = 120 / TICK;
 
 export type Send = (m: ServerMessage) => void;
 type Runs = Extract<ClientMessage, { t: "move" }>["runs"];
@@ -31,6 +36,8 @@ type Player = {
   epoch: number;
   queue: Array<{ seq: number; runs: Runs }>;
   budget: number;
+  /** When they last moved of their own accord. */
+  heardAt: number;
   pose: EmoteKind | null;
   emoteAt: number;
 };
@@ -66,7 +73,7 @@ export class Room {
   }
 
   private info(p: Player): PlayerInfo {
-    return { id: p.id, name: p.name, avatar: p.avatar, host: p.id === this.host, online: p.send !== null, x: p.s.x, z: p.s.z, yaw: p.s.yaw, here: p.here };
+    return { id: p.id, name: p.name, avatar: p.avatar, host: p.id === this.host, online: p.send !== null, x: p.s.x, z: p.s.z, yaw: p.s.yaw, here: p.here, y: p.s.y };
   }
   private all(m: ServerMessage, except?: Player) {
     for (const p of this.players.values()) if (p !== except) p.send?.(m);
@@ -91,7 +98,7 @@ export class Room {
   join(name: unknown, avatar: unknown, send: Send): string {
     const p: Player = {
       id: id(), token: id(18), name: sanitizeName(name), avatar: sanitizeAvatar(avatar), send, joinedAt: this.now(), leftAt: 0, here: false, proposal: null,
-      s: { x: 0, z: 0, vx: 0, vz: 0, yaw: 0 }, epoch: 0, queue: [], budget: 0, pose: null, emoteAt: 0,
+      s: { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, y: 0, vy: 0 }, epoch: 0, queue: [], budget: 0, heardAt: 0, pose: null, emoteAt: 0,
     };
     this.players.set(p.id, p);
     if (!this.host) this.host = p.id;
@@ -111,7 +118,7 @@ export class Room {
     from.players.clear();
     for (const p of everyone) {
       const { send } = p;
-      this.players.set(p.id, { ...p, send: null, leftAt: send ? this.now() : p.leftAt, here: false, proposal: null, s: { x: 0, z: 0, vx: 0, vz: 0, yaw: 0 }, epoch: 0, queue: [], budget: 0, pose: null });
+      this.players.set(p.id, { ...p, send: null, leftAt: send ? this.now() : p.leftAt, here: false, proposal: null, s: { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, y: 0, vy: 0 }, epoch: 0, queue: [], budget: 0, heardAt: 0, pose: null });
       send?.({ t: "travel", label: this.origin.label });
     }
     this.want();
@@ -126,11 +133,19 @@ export class Room {
     p.leftAt = 0;
     p.queue = [];
     p.epoch++;
+    // Whoever left in the middle of a fall comes back at the bottom of it.
+    this.descend(p, LONGEST);
     p.s.vx = p.s.vz = 0;
     if (p.here || p.id === this.host || this.players.get(this.host)?.here) this.welcome(p);
     else this.waiting.push(() => this.holds(p.id, send) && this.welcome(p));
     this.all({ t: "online", id: p.id, online: true }, p);
     return p.id;
+  }
+
+  /** Lets somebody fall without steering, for as long as they are in the air. */
+  private descend(p: Player, ticks: number) {
+    if (!this.ready(p.s.x, p.s.z)) return;
+    for (let i = 0; i < ticks && p.s.vy !== 0; i++) stepMovement(p.s, STILL, this.world, this.solids);
   }
 
   holds(playerId: string, send: Send) {
@@ -216,14 +231,14 @@ export class Room {
 
   /** A clear spot about two metres from the host, in front of them when possible, facing them. */
   private beside(host: Player, guest: Player) {
-    const { x, z, yaw } = host.s;
+    const { x, z, yaw, y } = host.s;
     const others = [...this.players.values()].filter((q) => q.here && q !== guest);
     for (const r of [2.1, 1.5, 2.8, 3.8, 5]) {
       for (const turn of [0.6, -0.6, 1.3, -1.3, 2, -2, 0, 2.7, -2.7, Math.PI]) {
         const px = x + Math.sin(yaw + turn) * r;
         const pz = z + Math.cos(yaw + turn) * r;
         if (!this.open(px, pz) || !this.open((px + x) / 2, (pz + z) / 2, 0.2)) continue;
-        if (Math.abs(this.world.height(px, pz) - this.world.height(x, z)) > 1.2) continue;
+        if (Math.abs(this.world.height(px, pz) - y) > 1.2 || this.world.face(px, pz)) continue;
         if (others.some((q) => Math.hypot(q.s.x - px, q.s.z - pz) < 0.9)) continue;
         return { x: px, z: pz, yaw: Math.atan2(x - px, z - pz) };
       }
@@ -233,7 +248,7 @@ export class Room {
   }
 
   private arrive(p: Player, at: { x: number; z: number; yaw: number }, warp: boolean) {
-    p.s = { x: at.x, z: at.z, vx: 0, vz: 0, yaw: at.yaw };
+    p.s = standing(this.world, at.x, at.z, at.yaw);
     p.here = true;
     p.proposal = null;
     if (warp) {
@@ -249,7 +264,11 @@ export class Room {
     const at = p.proposal!;
     if (!this.ready(at.x, at.z)) return;
     const host = this.players.get(this.host);
-    if (host && host !== p && host.here) return this.arrive(p, this.beside(host, p), true);
+    if (host && host !== p && host.here) {
+      // A host in mid-air is waited for: there is somewhere to stand beside them once they land.
+      if (host.s.vy === 0) this.arrive(p, this.beside(host, p), true);
+      return;
+    }
     if (host !== p) return;
     if (this.open(at.x, at.z, 0.3)) return this.arrive(p, at, false);
     for (let r = 1; r < 60; r += 1.5) for (let a = 0; a < 6.28; a += 0.5) {
@@ -271,6 +290,8 @@ export class Room {
       // While the street is still loading here, walking is held, never lost.
       p.budget = Math.min(p.budget + dt / TICK * 1.04, clear ? BURST / TICK : 20 / TICK);
       if (!clear) continue;
+      if (p.queue.length) p.heardAt = now;
+      else if (!p.send || now - p.heardAt > HUSH_MS) this.descend(p, Math.round(dt / TICK));
       let acked = -1;
       while (p.queue.length && p.budget >= 1) {
         const m = p.queue.shift()!;
@@ -288,7 +309,7 @@ export class Room {
     if (now - this.lastSnap >= SNAP_MS - 5 && this.players.size > 1) {
       this.lastSnap = now;
       const r = (v: number) => Math.round(v * 1000) / 1000;
-      this.all({ t: "snap", now, p: [...this.players.values()].filter((p) => p.here).map((p) => [p.id, r(p.s.x), r(p.s.z), r(p.s.yaw), r(Math.hypot(p.s.vx, p.s.vz))]) });
+      this.all({ t: "snap", now, p: [...this.players.values()].filter((p) => p.here).map((p) => [p.id, r(p.s.x), r(p.s.z), r(p.s.yaw), r(Math.hypot(p.s.vx, p.s.vz)), r(p.s.y), r(p.s.vy)]) });
     }
   }
 
@@ -297,7 +318,7 @@ export class Room {
     this.photo = null;
     const p = photo.joined.flatMap((pid) => {
       const q = this.players.get(pid);
-      return q?.here ? [[q.id, q.s.x, q.s.z, q.s.yaw, q.pose, Math.hypot(q.s.vx, q.s.vz)] as [string, number, number, number, EmoteKind | null, number]] : [];
+      return q?.here ? [[q.id, q.s.x, q.s.z, q.s.yaw, q.pose, Math.hypot(q.s.vx, q.s.vz), q.s.y, q.s.vy] as Extract<ServerMessage, { t: "shutter" }>["p"][number]] : [];
     });
     this.all({ t: "shutter", now: this.now(), photo, p });
     this.all({ t: "photo", photo: null });
@@ -316,11 +337,11 @@ export class Room {
         if (p.here || !num(m.x, 450) && p.id === this.host || !num(m.z, 450) && p.id === this.host || !num(m.yaw, 10)) return;
         if (p.id === this.host) {
           p.proposal = { x: m.x, z: m.z, yaw: m.yaw };
-          p.s = { ...p.proposal, vx: 0, vz: 0 };
+          p.s = { ...p.proposal, vx: 0, vz: 0, y: 0, vy: 0 };
         } else {
           const host = this.players.get(this.host)!;
           p.proposal = { x: host.s.x, z: host.s.z, yaw: host.s.yaw };
-          p.s = { ...p.proposal, vx: 0, vz: 0 };
+          p.s = { ...p.proposal, vx: 0, vz: 0, y: 0, vy: 0 };
         }
         return;
       case "move": {
@@ -372,7 +393,7 @@ export class Room {
         const prop = this.props.get(m.id);
         if (!prop || !PROP_SPECS[prop.kind].fire || typeof m.lit !== "boolean" || prop.lit === m.lit) return;
         const at = worldPose(prop, this.props);
-        if (Math.hypot(at.x - p.s.x, at.z - p.s.z) > 4) return;
+        if (Math.hypot(at.x - p.s.x, at.z - p.s.z, this.world.height(at.x, at.z) - p.s.y) > 4) return;
         prop.lit = m.lit;
         this.all({ t: "candles", id: prop.id, lit: prop.lit, by: p.id });
         return;

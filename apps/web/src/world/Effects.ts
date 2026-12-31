@@ -15,12 +15,14 @@ function planeGeometry() {
 
 type Portal = { group: THREE.Group; ring: THREE.ShaderMaterial; planes: THREE.InstancedMesh; t: number; burst: boolean };
 type Ring = { mesh: THREE.Mesh; t: number };
+type Dust = { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; t: number; size: number };
 
 /** Short-lived paper things: arrivals, confetti and the ring under a pointed-at spot. */
 export class Effects {
   readonly root = new THREE.Group();
   private portals: Portal[] = [];
   private rings: Ring[] = [];
+  private dusts: Dust[] = [];
   private confettiMesh: THREE.InstancedMesh;
   private bits = Array.from({ length: CONFETTI }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), life: 0, floor: 0 }));
   private next = 0;
@@ -89,7 +91,35 @@ export class Effects {
     this.rings.push({ mesh, t: 0 });
   }
 
+  /** A low ring of dust rolling out from under somebody's feet. */
+  dust(x: number, y: number, z: number, speed: number) {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12, uniforms: { uT: { value: 0 } },
+        vertexShader: "varying vec2 v; void main(){ v = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+        fragmentShader: `varying vec2 v; uniform float uT;
+          void main(){ float r = length(v); float a = atan(v.y, v.x); float edge = .82 + sin(a * 7.) * .05 + sin(a * 11. + 2.) * .04;
+            float puff = smoothstep(edge, edge - .3, r) * smoothstep(uT * .55 - .1, uT * .55 + .35, r); gl_FragColor = vec4(.93, .87, .76, puff * (1. - uT) * .6); }`,
+      }),
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, y + 0.06, z);
+    this.root.add(mesh);
+    this.dusts.push({ mesh, t: 0, size: 0.7 + Math.min(1, speed / 16) * 0.8 });
+  }
+
   update(dt: number) {
+    for (const d of [...this.dusts]) {
+      d.t += dt / 0.55;
+      d.mesh.material.uniforms.uT.value = Math.min(1, d.t);
+      d.mesh.scale.setScalar(d.size * (0.45 + (1 - (1 - Math.min(1, d.t)) ** 2) * 0.8));
+      if (d.t < 1) continue;
+      this.root.remove(d.mesh);
+      d.mesh.geometry.dispose();
+      d.mesh.material.dispose();
+      this.dusts.splice(this.dusts.indexOf(d), 1);
+    }
     for (const p of [...this.portals]) {
       p.t += dt;
       p.ring.uniforms.uT.value = p.t;

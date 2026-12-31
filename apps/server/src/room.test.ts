@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { CollisionWorld, GROUND_SEGS, JOG_SPEED, PRESETS, createOrigin, quantizeInput, stepMovement, type CollisionPayload, type MoveState, type ServerMessage } from "@somewhere/shared";
+import { CollisionWorld, GROUND_SEGS, JOG_SPEED, PRESETS, createOrigin, quantizeInput, standing, stepMovement, type CollisionPayload, type MoveState, type ServerMessage } from "@somewhere/shared";
 import { Room, SEAT_MS } from "./room.ts";
 
-const flat = (cx: number, cz: number): CollisionPayload => ({ cx, cz, heights: new Float32Array((GROUND_SEGS + 1) ** 2), waterHeights: null, buildings: [], waters: [], circles: new Float32Array(), doors: new Float32Array(), bridges: new Float32Array(), decks: new Float32Array(), maxSlope: 0, roads: [] });
+const flat = (cx: number, cz: number, patch: Partial<CollisionPayload> = {}): CollisionPayload => ({ cx, cz, heights: new Float32Array((GROUND_SEGS + 1) ** 2), waterHeights: null, buildings: [], waters: [], circles: new Float32Array(), doors: new Float32Array(), bridges: new Float32Array(), decks: new Float32Array(), maxSlope: 0, roads: [], ...patch });
 
-function setup() {
+function setup(ground = flat) {
   let now = 1000;
-  const room = new Room("ABCDE", createOrigin(10, 10, "Test"), { template: "t", footprints: null, enrich: null }, async (x, z) => flat(x, z), () => now);
+  const room = new Room("ABCDE", createOrigin(10, 10, "Test"), { template: "t", footprints: null, enrich: null }, async (x, z) => ground(x, z), () => now);
   const inbox = new Map<string, ServerMessage[]>();
   const join = (name: string) => {
     const box: ServerMessage[] = [];
@@ -26,8 +26,8 @@ function setup() {
   return { room, join, run };
 }
 
-async function pair() {
-  const s = setup();
+async function pair(ground = flat) {
+  const s = setup(ground);
   const a = s.join("Ann");
   await s.run(100);
   s.room.handle(a.id, { t: "ready", x: 5, z: 5, yaw: 0 });
@@ -51,7 +51,7 @@ describe("room", () => {
     const { room, run, a } = await pair();
     const world = new CollisionWorld();
     for (const x of [-1, 0]) for (const z of [-1, 0]) world.add(flat(x, z));
-    const mine: MoveState = { x: 5, z: 5, vx: 0, vz: 0, yaw: 0 };
+    const mine: MoveState = standing(world, 5, 5);
     const input = quantizeInput(0.6, 0.8, true);
     for (let seq = 1; seq <= 40; seq++) {
       for (let i = 0; i < 3; i++) stepMovement(mine, input, world);
@@ -64,6 +64,90 @@ describe("room", () => {
     for (let seq = 41; seq < 141; seq++) room.handle(a.id, { t: "move", e: 0, seq, runs: [[127, 0, 1, 90]] });
     await run(1000);
     expect(a.last("ack")!.s.x - before.x).toBeLessThan(JOG_SPEED * 2.9);
+  });
+
+  describe("off a terrace", () => {
+    // Three metres up, with its edge four metres east of the host.
+    const terrace = (cx: number, cz: number) => flat(cx, cz, { decks: new Float32Array([-20, 5, 9, 5, 10, 3, 3]) });
+    const east = (seq: number, n: number, on = true) => ({ t: "move" as const, e: 0, seq, runs: [[on ? 127 : 0, 0, 0, n]] as Array<[number, number, 0 | 1, number]> });
+    const step = (s: MoveState, w: CollisionWorld, n: number, on = true) => { for (let i = 0; i < n; i++) stepMovement(s, quantizeInput(on ? 1 : 0, 0, false), w); };
+    const streets = () => { const w = new CollisionWorld(); for (const x of [-1, 0]) for (const z of [-1, 0]) w.add(terrace(x, z)); return w; };
+
+    it("puts a guest on the terrace beside the host, at its height", async () => {
+      const { a, b } = await pair(terrace);
+      expect(b.last("warp")!.s).toMatchObject({ y: 3, vy: 0 });
+      expect(a.last("joined")!.player.y).toBe(3);
+    });
+
+    it("falls exactly as the client predicted, and tells friends how high and how fast", async () => {
+      const { room, run, a, b } = await pair(terrace);
+      const world = streets();
+      const mine = standing(world, 5, 5);
+      let highest = 0;
+      let aloft = 0;
+      for (let seq = 1; seq <= 40; seq++) {
+        // Keys are let go once over the edge.
+        const on = mine.vy === 0 && mine.y > 0;
+        step(mine, world, 3, on);
+        room.handle(a.id, east(seq, 3, on));
+        await run(50);
+        expect(a.last("ack")!.s).toEqual(mine);
+        const [, x, , , , y, vy] = b.last("snap")!.p.find((q) => q[0] === a.id)!;
+        if (vy < 0) { aloft++; highest = Math.max(highest, y); expect(x).toBeGreaterThan(9); }
+      }
+      expect(aloft).toBeGreaterThan(3);
+      expect(highest).toBeGreaterThan(1.5);
+      expect(mine).toMatchObject({ y: 0, vy: 0 });
+      expect(b.last("snap")!.p.find((q) => q[0] === a.id)!.slice(5)).toEqual([0, 0]);
+    });
+
+    it("brings down whoever drops out, reloads or falls silent in mid-air", async () => {
+      const over = async () => {
+        const s = await pair(terrace);
+        const state = () => s.room.players.get(s.a.id)!.s;
+        for (let seq = 1; state().vy === 0 && seq < 60; seq++) { s.room.handle(s.a.id, east(seq, 3)); await s.run(50); }
+        expect(state().y).toBeGreaterThan(2);
+        return { ...s, state };
+      };
+      const gone = await over();
+      gone.room.drop(gone.a.id, gone.a.send);
+      await gone.run(1000);
+      expect(gone.state()).toMatchObject({ y: 0, vy: 0 });
+
+      const back = await over();
+      const again: ServerMessage[] = [];
+      back.room.resume(back.a.last("welcome")!.token, (m) => again.push(structuredClone(m)));
+      expect(again[0]).toMatchObject({ t: "welcome", state: { y: 0, vy: 0, vx: 0, vz: 0 } });
+
+      const quiet = await over();
+      await quiet.run(700);
+      expect(quiet.state().vy, "a hiccup is waited out").toBeLessThan(0);
+      await quiet.run(1500);
+      expect(quiet.state()).toMatchObject({ y: 0, vy: 0 });
+    });
+
+    it("keeps a guest waiting until a falling host has landed", async () => {
+      const s = setup(terrace);
+      const a = s.join("Ann");
+      await s.run(100);
+      s.room.handle(a.id, { t: "ready", x: 5, z: 5, yaw: 0 });
+      await s.run(100);
+      for (let seq = 1; s.room.players.get(a.id)!.s.vy === 0 && seq < 60; seq++) { s.room.handle(a.id, east(seq, 3)); await s.run(50); }
+      const b = s.join("Bo");
+      s.room.handle(b.id, { t: "ready", x: 0, z: 0, yaw: 0 });
+      await s.run(300);
+      expect(b.last("warp")).toBeUndefined();
+      await s.run(2000);
+      expect(b.last("warp")!.s).toMatchObject({ y: 0, vy: 0 });
+    });
+
+    it("takes the picture with everyone at their true height", async () => {
+      const { room, run, a } = await pair(terrace);
+      room.handle(a.id, { t: "photo", act: "plant", shot: { x: 0, y: 5, z: 0, tx: 5, ty: 4, tz: 5, fov: 28, filter: 0, stamp: true } });
+      room.handle(a.id, { t: "photo", act: "count" });
+      await run(3500);
+      expect(a.last("shutter")!.p[0].slice(6)).toEqual([3, 0]);
+    });
   });
 
   it("commits the first of two placements and refuses the second", async () => {

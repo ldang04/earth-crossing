@@ -5,7 +5,7 @@ import { Arrival } from "./Effects.ts";
 
 /** How far behind the room's clock friends are drawn, so there is always a next position to move toward. */
 const DELAY = 150;
-type Sample = { t: number; x: number; z: number; yaw: number; speed: number };
+type Sample = { t: number; x: number; z: number; yaw: number; speed: number; y: number; vy: number };
 
 /** A friend's doll, moved smoothly between the positions the room reports. */
 export class Remote {
@@ -18,6 +18,8 @@ export class Remote {
   loaded = false;
   arrival: Arrival | null = null;
   private shown: number;
+  /** The height `y` was last eased toward. */
+  private yTo = 0;
   private samples: Sample[] = [];
   private look: string;
 
@@ -39,8 +41,8 @@ export class Remote {
     Object.assign(this, { x, z, yaw });
     this.loaded = false;
   }
-  push(t: number, x: number, z: number, yaw: number, speed: number) {
-    this.samples.push({ t, x, z, yaw, speed });
+  push(t: number, x: number, z: number, yaw: number, speed: number, y: number, vy: number) {
+    this.samples.push({ t, x, z, yaw, speed, y, vy });
     if (this.samples.length > 40) this.samples.shift();
   }
 
@@ -49,6 +51,9 @@ export class Remote {
     while (this.samples.length > 2 && this.samples[1].t <= at) this.samples.shift();
     const [a, b] = this.samples;
     let speed = 0;
+    /** Where the room has them in the air. Null while they stand on something. */
+    let air: number | null = null;
+    let falling = 0;
     if (a && b && at > a.t) {
       const k = Math.min(1.25, (at - a.t) / Math.max(1, b.t - a.t));
       const far = Math.hypot(b.x - a.x, b.z - a.z) > 8;
@@ -56,10 +61,14 @@ export class Remote {
       this.z = far ? b.z : a.z + (b.z - a.z) * k;
       this.yaw = a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * Math.min(1, k);
       speed = a.speed + (b.speed - a.speed) * Math.min(1, k);
+      falling = -(a.vy + (b.vy - a.vy) * Math.min(1, k));
+      if (a.vy !== 0 || b.vy !== 0) air = a.y + (b.y - a.y) * k;
     } else if (a) {
       this.x = a.x;
       this.z = a.z;
       this.yaw = a.yaw;
+      falling = -a.vy;
+      if (a.vy !== 0) air = a.y;
     }
     let { x, z } = this;
     if (this.arrival) {
@@ -71,13 +80,17 @@ export class Remote {
     const here = world.hasAt(x, z);
     if (here) {
       const ground = world.height(x, z);
-      this.y = this.loaded ? this.y + (ground - this.y) * (1 - Math.exp(-dt / 0.06)) : ground;
+      const to = air === null ? ground : Math.max(ground, air);
+      if (air !== null) this.y += to - this.yTo;
+      this.yTo = to;
+      this.y = this.loaded ? this.y + (to - this.y) * (1 - Math.exp(-dt / 0.06)) : to;
     }
     this.loaded = here;
     this.doll.root.visible = here && (!this.arrival || this.arrival.visible);
     this.doll.root.position.set(x, this.y, z);
     this.shown += Math.atan2(Math.sin(this.yaw - this.shown), Math.cos(this.yaw - this.shown)) * (1 - Math.exp(-dt / 0.03));
     this.doll.root.rotation.y = this.shown;
+    this.doll.falling = falling;
     if (here) this.doll.update(dt, speed, this.shown);
     this.head.set(x, this.y + 1.95, z);
     if (this.arrival?.done) this.arrival = null;

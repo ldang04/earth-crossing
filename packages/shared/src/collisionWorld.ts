@@ -17,6 +17,8 @@ type Indexed = {
 const DECK = 7;
 /** The most a walker steps up or down at the edge of a raised level. */
 const STEP = 0.6;
+/** Every strip reaches this far past its edges, so two that meet leave no hairline between them to fall through. */
+const LAP = 0.04;
 
 function segmentDistance(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
   const dx = bx - ax;
@@ -30,11 +32,11 @@ function segmentDistance(x: number, z: number, ax: number, az: number, bx: numbe
 function over(d: Float32Array, i: number, x: number, z: number): number | null {
   const dx = d[i + 2] - d[i];
   const dz = d[i + 3] - d[i + 1];
-  const l2 = dx * dx + dz * dz;
-  const t = ((x - d[i]) * dx + (z - d[i + 1]) * dz) / l2;
-  if (t < 0 || t > 1) return null;
-  if (Math.abs((x - d[i]) * dz - (z - d[i + 1]) * dx) > d[i + 4] * Math.sqrt(l2)) return null;
-  return d[i + 5] + (d[i + 6] - d[i + 5]) * t;
+  const l = span(dx, dz);
+  const s = ((x - d[i]) * dx + (z - d[i + 1]) * dz) / l;
+  if (s < -LAP || s > l + LAP) return null;
+  if (Math.abs((x - d[i]) * dz - (z - d[i + 1]) * dx) > (d[i + 4] + LAP) * l) return null;
+  return d[i + 5] + (d[i + 6] - d[i + 5]) * Math.max(0, Math.min(1, s / l));
 }
 
 /** Chunked, grid-indexed collision. The browser and the room server run this same class. */
@@ -158,23 +160,40 @@ export class CollisionWorld {
     return best;
   }
 
-  /** Whether a step from one spot to another would climb or drop off a ledge, or go over a cliff. */
-  ledge(fromX: number, fromZ: number, toX: number, toZ: number): boolean {
+  /**
+   * What a step to another spot is for feet at height `y`: walked, a way off an edge with air below, or refused. Nobody climbs
+   * a ledge or a cliff, but anybody may leave one.
+   */
+  step(fromX: number, fromZ: number, y: number, toX: number, toZ: number): "walk" | "drop" | "no" {
     const chunk = this.chunks.get(chunkKey(chunkCoord(toX), chunkCoord(toZ)));
-    if (!chunk || (chunk.decks.size === 0 && chunk.payload.maxSlope === 0)) return false;
-    const raised = this.deckAt(fromX, fromZ) !== null || this.deckAt(toX, toZ) !== null;
-    if (raised) return Math.abs(this.height(toX, toZ) - this.height(fromX, fromZ)) > STEP;
+    if (!chunk) return "no";
+    const rise = this.height(toX, toZ) - y;
+    if (rise < -STEP) return "drop";
+    if (chunk.decks.size > 0 && (this.deckAt(fromX, fromZ) !== null || this.deckAt(toX, toZ) !== null)) return rise > STEP ? "no" : "walk";
     const max = chunk.payload.maxSlope;
-    if (max === 0) return false;
-    // Anyone who somehow stands on a face may always walk toward gentler ground.
+    if (max === 0) return "walk";
     const there = this.slope(toX, toZ, 1);
-    return there > max && there >= this.slope(fromX, fromZ, 1);
+    if (there <= max) return "walk";
+    if (rise < 0) return "drop";
+    // Anyone who somehow stands on a face may always walk toward gentler ground.
+    return there < this.slope(fromX, fromZ, 1) ? "walk" : "no";
+  }
+
+  /** The rise per metre toward +x and +z where the ground is too steep to stand on, or null where feet hold. */
+  face(x: number, z: number): [number, number] | null {
+    const max = this.chunks.get(chunkKey(chunkCoord(x), chunkCoord(z)))?.payload.maxSlope ?? 0;
+    if (max === 0 || this.deckAt(x, z) !== null) return null;
+    const g = this.gradient(x, z, 1);
+    return span(g[0], g[1]) > max ? g : null;
+  }
+
+  private gradient(x: number, z: number, r: number): [number, number] {
+    return [(this.height(x + r, z) - this.height(x - r, z)) / (2 * r), (this.height(x, z + r) - this.height(x, z - r)) / (2 * r)];
   }
 
   /** Steepest rise per metre around a point. */
   slope(x: number, z: number, r = 0.5): number {
-    const dx = (this.height(x + r, z) - this.height(x - r, z)) / (2 * r);
-    const dz = (this.height(x, z + r) - this.height(x, z - r)) / (2 * r);
+    const [dx, dz] = this.gradient(x, z, r);
     return span(dx, dz);
   }
 

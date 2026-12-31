@@ -1,7 +1,7 @@
 // What must hold for any authored landmark: it is found by where it stands, looks the same from every chunk and room,
 // leaves the rest of the world alone, and can be walked the way its builder meant.
 import { describe, expect, it } from "vitest";
-import { CHUNK_SIZE, CollisionWorld, DESTINATIONS, FAMILIES, GROUND_SEGS, GROUND_STEP, chunkBounds, chunkCoord, createOrigin, project, quantizeInput, stepMovement, unproject, type WorldOrigin } from "@somewhere/shared";
+import { CHUNK_SIZE, CollisionWorld, DESTINATIONS, FAMILIES, GROUND_SEGS, GROUND_STEP, chunkBounds, chunkCoord, createOrigin, project, quantizeInput, standing, stepMovement, unproject, type WorldOrigin } from "@somewhere/shared";
 import { meshOf, smooth, solidsOf } from "./parts.ts";
 import { RECORDS } from "./records/index.ts";
 import { Placed, landscapeAt, lightAt, recordsNear, siteFor } from "./site.ts";
@@ -36,7 +36,7 @@ const flatWorld = (origin: WorldOrigin, r: LandmarkRecord, wild?: (x: number, z:
 const walk = (w: CollisionWorld, p: Placed, from: XZ, to: XZ, ticks = 6000) => {
   const [x, z] = p.world(...from);
   const goal = p.world(...to);
-  const s = { x, z, vx: 0, vz: 0, yaw: 0 };
+  const s = standing(w, x, z);
   for (let i = 0; i < ticks; i++) {
     const [dx, dz] = [goal[0] - s.x, goal[1] - s.z];
     const m = Math.hypot(dx, dz);
