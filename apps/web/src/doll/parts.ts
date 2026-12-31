@@ -283,11 +283,12 @@ export function outfit(kind: number): Outfit {
   const leather = "#9A5730";
   return {
     torso: [
-      piece("knitT", "torso", () => blend(0.045, ellipsoid(0, 0.13, 0, 0.163, 0.165, 0.128), torusY(0, -0.02, 0, 0.122, 0.034, 0.85)), cream, PATTERN.cable),
+      // Wider than the hips at the bottom and cut off level, so the hem runs straight round and no jeans show through above it.
+      piece("knitStraightT", "torso", () => carve(0.014, blend(0.05, ellipsoid(0, 0.13, 0, 0.163, 0.165, 0.128), ellipsoid(0, -0.01, 0, 0.177, 0.1, 0.137)), roundBox(0, -0.138, 0, 0.3, 0.1, 0.3, 0.01)), cream, PATTERN.cable),
       piece("knitN", "torso", () => blend(0.015, torusY(0, 0.283, 0, 0.066, 0.034), torusY(0, 0.312, 0, 0.066, 0.028)), cream, PATTERN.rib),
       piece("pack", "torso", () => blend(0.02, roundBox(0, 0.12, -0.175, 0.112, 0.125, 0.058, 0.045), roundBox(0, 0.062, -0.232, 0.076, 0.056, 0.026, 0.024)), leather, PATTERN.leather, 0.2),
       piece("packFlap", "torso", () => blend(0.02, ellipsoid(0, 0.2, -0.178, 0.12, 0.066, 0.073), taper([-0.03, 0.26, -0.15], [0.03, 0.26, -0.15], 0.011, 0.011)), "#87482A", PATTERN.leather, 0.2),
-      piece("packStraps", "torso", () => mirror(blend(0.008, ...strand([[0.088, 0.25, -0.13], [0.108, 0.295, -0.02], [0.107, 0.23, 0.108], [0.118, 0.1, 0.108], [0.13, 0.02, -0.02], [0.1, 0.02, -0.14]], 0.0165, 0.0165))), "#87482A", PATTERN.leather, 0.2, 0.0095),
+      piece("packStrapsRound", "torso", () => mirror(blend(0.008, ...strand([[0.088, 0.25, -0.13], [0.108, 0.295, -0.02], [0.107, 0.23, 0.108], [0.122, 0.115, 0.104], [0.163, 0.05, 0.062], [0.18, 0.035, -0.012], [0.14, 0.025, -0.11], [0.1, 0.02, -0.15]], 0.0165, 0.0165))), "#87482A", PATTERN.leather, 0.2, 0.0095),
       piece("packBuckle", "torso", () => mirror(roundBox(0.036, 0.135, -0.252, 0.011, 0.016, 0.008, 0.005)), "#E3B65A", PATTERN.leather, 0.8, 0.006),
     ],
     upperArm: [piece("knitU", "arm", () => blend(0.03, sphere(0, -0.008, 0, 0.072), taper([0, -0.03, 0], [0, -0.1, 0], 0.068, 0.068)), cream, PATTERN.cable)],
