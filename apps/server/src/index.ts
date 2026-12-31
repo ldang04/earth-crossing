@@ -4,6 +4,7 @@ import { serveFootprints, warmFootprints } from "./footprints.ts";
 import { perVisitor, visitor } from "./limits.ts";
 import { PORT } from "./port.ts";
 import { attachRooms } from "./rooms.ts";
+import { siteFrom } from "./site.ts";
 
 const PHOTON = "https://photon.komoot.io/api/";
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
@@ -153,6 +154,9 @@ async function searchNominatim(query: string): Promise<PlaceHit[]> {
 /** The free geocoders ask for restraint, and typing a name takes a handful of searches. */
 const maySearch = perVisitor(30, 1);
 
+/** `pnpm party` serves the built site from here too, so friends need only one address. */
+const site = process.env.SOMEWHERE_SITE ? siteFrom(process.env.SOMEWHERE_SITE) : null;
+
 const server = http.createServer(async (req, res) => {
   if (!req.url) {
     send(res, 400, { error: "Missing URL" });
@@ -190,6 +194,7 @@ const server = http.createServer(async (req, res) => {
     }
     return;
   }
+  if (site?.(url.pathname, req, res)) return;
   send(res, 404, { error: "Not found" });
 });
 

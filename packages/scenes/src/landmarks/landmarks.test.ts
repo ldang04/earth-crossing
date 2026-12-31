@@ -120,6 +120,15 @@ describe("authored landmarks", () => {
     }
   }, 30_000);
 
+  it("stay light enough for a phone", () => {
+    // The heaviest of the first nine draws about 352,000 points.
+    for (const r of RECORDS) {
+      const points = r.parts.reduce((n, q) => n + (q.shape === "props" ? 0 : meshOf(q).count), 0);
+      expect(points, `${r.id}: points drawn. Fewer sides, bays or repeats`).toBeLessThan(400_000);
+      expect(r.radius, `${r.id}: radius in metres`).toBeLessThanOrEqual(1000);
+    }
+  }, 30_000);
+
   it("welcome every built destination at a clear spot inside the landmark, well off the locator", () => {
     for (const d of DESTINATIONS) {
       const r = recordOf(d.id)!;
