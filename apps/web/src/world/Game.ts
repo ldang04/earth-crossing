@@ -14,6 +14,7 @@ import { Diorama } from "./Diorama.ts";
 import { Arrival, Effects, calm } from "./Effects.ts";
 import { Pipeline, type Look } from "./Pipeline.ts";
 import { Remote } from "./Remote.ts";
+import { Veil } from "./Veil.ts";
 import { readMove } from "./input.ts";
 import { ChunkStreamer } from "./streaming.ts";
 
@@ -55,6 +56,7 @@ export class Game {
   readonly camera = new THREE.PerspectiveCamera(34, 1, 0.12, 30000);
   readonly rig = new CameraRig();
   readonly doll: Doll;
+  private veil: Veil;
   readonly pipeline: Pipeline;
   readonly look: Look = { blur: 0.5, focus: 8, filter: 0 };
   readonly effects = new Effects();
@@ -98,6 +100,7 @@ export class Game {
     this.pipeline = new Pipeline(gl);
     this.markers = new Markers(overlay);
     this.doll = new Doll(avatar);
+    this.veil = new Veil(this.doll.root);
     this.doll.root.visible = false;
     this.scene.add(this.doll.root, this.effects.root, this.decor.root, this.stand.group);
     this.streamer = new ChunkStreamer(welcome.origin, welcome.pins);
@@ -702,7 +705,8 @@ export class Game {
     let z = prev.z + (state.z - prev.z) * a + this.slip.z;
     let speed = Math.hypot(state.vx, state.vz);
     const turn = Math.atan2(Math.sin(state.yaw - prev.yaw), Math.cos(state.yaw - prev.yaw));
-    const wantYaw = this.face ?? prev.yaw + turn * a;
+    // Behind the doll's own eyes, or with the mouse locked, it faces where you look.
+    const wantYaw = rig.locked || rig.first ? rig.yaw : (this.face ?? prev.yaw + turn * a);
     const dy = Math.atan2(Math.sin(wantYaw - this.shownYaw), Math.cos(wantYaw - this.shownYaw));
     this.shownYaw += dy * (this.face === null ? 1 - Math.exp(-dt / 0.02) : 1 - Math.exp(-dt / 0.1));
     if (this.arrival) {
@@ -742,12 +746,12 @@ export class Game {
     this.turnSky(dt);
     diorama.glows = this.decor.lights();
     diorama.lampsAt = posing ? this.aimPoint(focus) : null;
-    const low = rig.mode === "look";
-    diorama.update(dt, focus, this.camera.position, low ? 70 : rig.distance * 2.3 + 10, rig.high && !posing, room.now());
-    // Looking out over a place, the place itself should be sharp and not only the doll.
+    this.veil.set(posing ? 0 : rig.veil);
+    diorama.update(dt, focus, this.camera.position, Math.max(64, rig.distance * 2.3 + 10), rig.high && !posing, room.now());
+    // Looking out over a place, the place itself should be sharp and not only the doll. From behind the doll's eyes, all of it.
     // Through the frame, the blur is the postcard's own, measured against the frame and not the whole screen.
     this.look.frame = posing ? this.share() : undefined;
-    this.look.blur += ((posing ? BLUR * this.share() : low ? 0.07 : 0.5) - this.look.blur) * (1 - Math.exp(-dt / 0.3));
+    this.look.blur += ((posing ? BLUR * this.share() : THREE.MathUtils.lerp(0.07 * Math.min(1, rig.distance / 5), 0.5, rig.miniature)) - this.look.blur) * (1 - Math.exp(-dt / 0.3));
     this.look.focus = this.camera.position.distanceTo(posing ? this.aimPoint(focus) : focus);
     this.pose(posing);
 

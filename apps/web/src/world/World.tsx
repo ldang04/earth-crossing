@@ -8,6 +8,7 @@ import { Darkroom } from "../photo/Darkroom.tsx";
 import type { Postcard } from "../photo/postcard.ts";
 import { propPortraits } from "./Decor.ts";
 import type { Game, GameEvents } from "./Game.ts";
+import { CameraPanel } from "./CameraPanel.tsx";
 import { PlacePill } from "./PlacePill.tsx";
 import { WorldCanvas } from "./WorldCanvas.tsx";
 import { stick, typing } from "./input.ts";
@@ -385,7 +386,7 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
     if (!game || !ready) return;
     const key = (e: KeyboardEvent) => {
       if (typing(e.target) || e.isComposing || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-      const walking = game.rig.mode === "walk" || game.rig.mode === "look";
+      const walking = game.rig.mode === "walk";
       if (/^(Key[WASD]|Arrow)/.test(e.code)) window.setTimeout(() => setCoach(false), 2500);
       if (e.code === "KeyN" && !card) return void turnSky();
       if (mode === "postcard") {
@@ -412,9 +413,10 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
       if (e.code === "KeyE" && game.interact()) return;
       const hit = EMOTES.find((x) => x.key === e.key.toUpperCase());
       if (hit) game.emote(hit.kind);
-      else if (e.code === "KeyV") game.rig.setMode(game.rig.mode === "walk" ? "look" : "walk");
+      else if (e.code === "KeyV") game.rig.jump();
       else if (e.code === "KeyP") {
-        const at = mouse.current && game.pick(mouse.current.x, mouse.current.y);
+        const spot = game.rig.locked ? { x: innerWidth / 2, y: innerHeight / 2 } : mouse.current;
+        const at = spot && game.pick(spot.x, spot.y);
         if (at) game.point(at);
         else game.pointAhead();
       }
@@ -472,6 +474,7 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
       {ready && (
         <div className="hud">
           {mode !== "postcard" && <PlacePill label={view.label} street={street} company={company} onGo={(place) => travel(hostTrip(place))} onVisit={(dest) => travel(hostTrip(dest))} />}
+          {mode !== "postcard" && game && <CameraPanel game={game} walking={mode === "walk"} />}
           {mode !== "postcard" && <RoomPill room={room} say={say} onLeave={() => onLeave()} />}
           {view.phase === "lost" && <div className="pill lost" role="status">Reconnecting…</div>}
           {toast && <div key={toast.id} className="toast" role="status">{toast.text}</div>}

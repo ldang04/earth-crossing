@@ -375,7 +375,9 @@ export function instancedMaterial(range: [number, number, number, number], folia
         if (ign(gl_FragCoord.xy) < porthole(vWp) * 1.02) discard;
         if (vBid < .5) { // Leaves and lamps between the lens and the walker thin out around them.
           vec3 head = uFocus + vec3(0., .25, 0.); vec3 ax = head - cameraPosition; float L = length(ax); ax /= L; vec3 v = vWp - cameraPosition; float t = dot(v, ax);
-          float r = length(v - ax * t); float cut = smoothstep(1.7, 1., r * L / max(t, 1.)) * step(t, L - 1.3) + smoothstep(3.2, 1.6, t);
+          float r = length(v - ax * t); float cut = smoothstep(1.7, 1., r * L / max(t, 1.)) * step(t, L - 1.3);
+          // And right in front of the lens, but not when it stands where the walker does: up close a lamp is a lamp.
+          float by = clamp(L * .25, .15, 1.); cut += smoothstep(3.2 * by, 1.6 * by, length(v));
           if (ign(gl_FragCoord.xy) < cut * .94) discard;
         }
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vInst, vFx.x); gRough = mix(.85, .28, vFx.z); gSpark = vFx.z;
