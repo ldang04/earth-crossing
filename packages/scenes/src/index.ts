@@ -7,6 +7,7 @@ export { orderOf, packBoundaries, packFootprints, type BoundaryTile, type Footpr
 export { ATTRIBUTES, BASES, trust, type BuildingRecord, type EvidenceTally, type Fact } from "./evidence.ts";
 export { usualHeight, type Neighbour } from "./records.ts";
 export { HEIGHT_RULE, alikeHeights, neighboursWin, type Alike, type HeightRule, type HeightSite, type LocalStreet } from "./neighbourhood.ts";
+export { meshOf, solidsOf } from "./landmarks/parts.ts";
 export { landscapeAt, recordsNear, siteFor, lightAt } from "./landmarks/site.ts";
 export { RECORDS, WORLD_VERSION, recordOf } from "./landmarks/records.ts";
 export type { LandmarkRecord, Landscape, Part } from "./landmarks/types.ts";

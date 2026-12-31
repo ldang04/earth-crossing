@@ -21,10 +21,10 @@
     "test": "pnpm places && pnpm --filter @somewhere/shared test && pnpm --filter @somewhere/scenes test && pnpm --filter @somewhere/server test && pnpm --filter @somewhere/web test",
     "test:e2e": "pnpm --filter @somewhere/web test:e2e",
     "lint": "pnpm places && pnpm -r lint",
-    "trace": "pnpm --silent --filter @somewhere/server exec tsx src/enrich/landmarkTrace.mts",
-    "look": "pnpm --silent --filter @somewhere/web exec ../server/node_modules/.bin/tsx scripts/scene.mts",
-    "visit": "pnpm --silent --filter @somewhere/web exec ../server/node_modules/.bin/tsx scripts/arrivals.mts",
-    "trapped": "pnpm --silent --filter @somewhere/web exec ../server/node_modules/.bin/tsx scripts/trapped.mts",
+    "trace": "node packages/places/places.mjs --quiet && pnpm --silent --filter @somewhere/server exec tsx src/enrich/landmarkTrace.mts",
+    "look": "node packages/places/places.mjs --quiet && pnpm --silent --filter @somewhere/web exec ../server/node_modules/.bin/tsx scripts/scene.mts",
+    "visit": "node packages/places/places.mjs --quiet && pnpm --silent --filter @somewhere/web exec ../server/node_modules/.bin/tsx scripts/arrivals.mts",
+    "trapped": "node packages/places/places.mjs --quiet && pnpm --silent --filter @somewhere/web exec ../server/node_modules/.bin/tsx scripts/trapped.mts",
     "setup:browser": "pnpm --filter @somewhere/web exec playwright install chromium"
   },
   "license": "MIT"

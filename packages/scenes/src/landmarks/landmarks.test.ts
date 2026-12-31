@@ -126,8 +126,18 @@ describe("authored landmarks", () => {
       const points = r.parts.reduce((n, q) => n + (q.shape === "props" ? 0 : meshOf(q).count), 0);
       expect(points, `${r.id}: points drawn. Fewer sides, bays or repeats`).toBeLessThan(400_000);
       expect(r.radius, `${r.id}: radius in metres`).toBeLessThanOrEqual(1000);
+      expect(r.parts.reduce((n, q) => n + solidsOf(q).rings.length, 0), `${r.id}: solid outlines. Past this they borrow another place's numbers`).toBeLessThan(1024);
     }
   }, 30_000);
+
+  it("reach no further than they say", () => {
+    // Whatever lies outside the radius goes missing from chunks that were never told about it.
+    for (const r of RECORDS) for (const q of r.parts) {
+      const s = solidsOf(q);
+      const spots: XZ[] = [...s.rings.flatMap((k) => k.ring), ...s.circles.map(([x, z]) => [x, z] as XZ), ...s.decks.flatMap((d) => [d.from, d.to]), ...(q.shape === "props" ? q.at.map(([x, , z]) => [x, z] as XZ) : [])];
+      for (const [x, z] of spots) expect(Math.hypot(x, z), `${r.id}: a ${q.shape} at ${x.toFixed(0)}, ${z.toFixed(0)} with a radius of ${r.radius}`).toBeLessThanOrEqual(r.radius);
+    }
+  });
 
   it("welcome every built destination at a clear spot inside the landmark, well off the locator", () => {
     for (const d of DESTINATIONS) {

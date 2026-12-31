@@ -1,6 +1,7 @@
 // Finds every place in this folder and tells the world about it.
 //   node packages/places/places.mjs          writes .generated/ and copies the pictures; runs by itself before dev, test and build
 //   node packages/places/places.mjs --list   also writes PLACES.md
+//   node packages/places/places.mjs --quiet  says nothing, and gives a running dev server a moment to catch up
 // What it writes for the game is never committed, so two people adding two places never touch the same line.
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -13,8 +14,10 @@ export const placeIds = () => readdirSync(here, { withFileTypes: true }).filter(
 export const readPlace = (id) => JSON.parse(readFileSync(`${here}${id}/place.json`, "utf8"));
 
 /** Writes only what changed, so a running dev server is not woken for nothing. */
+let changed = false;
 function put(file, text) {
   if (existsSync(file) && readFileSync(file, "utf8") === text) return;
+  changed = true;
   writeFileSync(file, text);
 }
 
@@ -68,5 +71,6 @@ function list(all) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const all = generate();
   if (process.argv.includes("--list")) writeFileSync(`${root}PLACES.md`, list(all));
-  console.log(`${all.length} places: ${all.map((p) => p.id).join(", ")}`);
+  if (process.argv.includes("--quiet")) await new Promise((r) => setTimeout(r, changed ? 3000 : 0));
+  else console.log(`${all.length} places: ${all.map((p) => p.id).join(", ")}`);
 }
