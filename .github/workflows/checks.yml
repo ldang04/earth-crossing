@@ -1,0 +1,45 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Nothing here can write to the repository, and there are no secrets to take.
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # Read the places before running any code from the branch, with main's copy of the check and not the branch's.
+      - name: Parser for the place check
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools" && cd "$RUNNER_TEMP/tools"
+          npm init -y >/dev/null && npm install --ignore-scripts --no-audit --no-fund typescript@5.9.3
+      - name: Places
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          check=scripts/check-places.mjs
+          if [ -n "$BASE" ] && git show "$BASE:$check" > "$RUNNER_TEMP/check-places.mjs" 2>/dev/null; then check="$RUNNER_TEMP/check-places.mjs"; fi
+          PLACES_ROOT="$PWD" PLACES_TOOLS="$RUNNER_TEMP/tools/" node "$check" ${BASE:+--base "$BASE"}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build

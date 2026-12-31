@@ -1,0 +1,23 @@
+name: Claim a place
+description: Say what you are going to build, so nobody else starts on it
+title: "Place: "
+labels: [place]
+body:
+  - type: input
+    id: place
+    attributes:
+      label: Which place?
+      description: Its name, town and country. Public places only, never a home.
+      placeholder: The pyramids, Giza, Egypt
+    validations:
+      required: true
+  - type: textarea
+    id: meaning
+    attributes:
+      label: What does it mean to you?
+      description: Optional. A memory, a trip, a story, or just that it is cool. This is public, so leave out private details.
+  - type: textarea
+    id: unmistakable
+    attributes:
+      label: What would make it unmistakable?
+      description: Optional. Three things that make it this place and no other.

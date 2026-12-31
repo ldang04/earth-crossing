@@ -1,4 +1,4 @@
-// Usage, from apps/web: ../server/node_modules/.bin/tsx scripts/arrivals.mts <outDir> [destinationId…]
+// Usage: pnpm visit <outDir> [destinationId…]
 // Opens each built destination as a player would: from its launcher picture if it is featured, by searching its name if not.
 // Checks that the walker lands on the authored spot, that a friend joining by code gets the same landmark and the same view,
 // and that the walks in its place.json end where they should.
@@ -10,14 +10,14 @@ import { recordOf } from "@somewhere/scenes";
 
 const [out, ...only] = process.argv.slice(2);
 const root = fileURLToPath(new URL("../../..", import.meta.url)).replace(/\/$/, "");
-const site = process.env.SITE ?? "http://localhost:5173/";
+const site = process.env.SITE ?? `http://localhost:${process.env.SOMEWHERE_WEB_PORT ?? 5173}/`;
 mkdirSync(out, { recursive: true });
 
 /** Straight walks in a record's own metres. `z` and `y` say where the walker may finish: height above the arrival, and depth. */
 type Walk = { say: string; from: [number, number]; to: [number, number]; y?: [number, number]; z?: [number, number]; x?: [number, number] };
 const walksOf = (id: string) => (JSON.parse(readFileSync(new URL(`../../../packages/places/${id}/place.json`, import.meta.url), "utf8")) as { walks: Walk[] }).walks;
 
-const browser = await chromium.launch({ channel: "chromium", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await chromium.launch({ channel: "chromium", args: process.platform === "darwin" ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] : ["--enable-gpu", "--ignore-gpu-blocklist"] });
 const problems: string[] = [];
 const check = (ok: boolean, what: string) => { console.log(ok ? "  ok  " : "  BAD ", what); if (!ok) problems.push(what); };
 const open = async () => {

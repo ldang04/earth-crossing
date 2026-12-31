@@ -1,7 +1,8 @@
-// Usage: tsx src/enrich/landmarkTrace.mts <destination id | lat,lon> [radius m]
+// Usage: pnpm trace <place id | lat,lon> [radius m]
+// RING=<overture id> also prints that outline as [east, south] metres from the point asked about, ready for a record.
 // What the pinned sources really hold around a landmark, and what the generator makes of it. Reads only.
 import { gunzipSync } from "node:zlib";
-import { collectChunk, discoverTileTemplate } from "@somewhere/scenes";
+import { collectChunk, discoverTileTemplate, sampleElevation } from "@somewhere/scenes";
 import { fetchTileFeatures } from "@somewhere/scenes";
 import { TILE_ZOOM, chunkCoord, createOrigin, destinationById, lonLatToTile } from "@somewhere/shared";
 import { currentTile } from "../footprints.ts";
@@ -13,6 +14,7 @@ const R = Number(far);
 const origin = createOrigin(lat, lon, "", 0);
 const { x, y } = lonLatToTile(lon, lat, TILE_ZOOM);
 console.log(`# ${who}: tile ${TILE_ZOOM}/${x}/${y}, edition ${(await discoverTileTemplate()).split("/")[4]}`);
+console.log(`# ground here is ${(await sampleElevation(lat, lon)).toFixed(1)} m above the sea, which is where a record's datum starts from`);
 const size = (ring: { x: number; z: number }[]) => { const xs = ring.map((p) => p.x), zs = ring.map((p) => p.z); return { d: Math.hypot((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...zs) - Math.min(...zs), inside: Math.min(...xs) <= 0 && Math.max(...xs) >= 0 && Math.min(...zs) <= 0 && Math.max(...zs) >= 0 }; };
 for (const f of await fetchTileFeatures(x, y, origin)) {
   const p = JSON.stringify(f.properties);
@@ -29,6 +31,7 @@ for (const [id, part, of, src, , , facts, ring] of tile.items) {
   const pts = Array.from({ length: ring.length / 2 }, (_, i) => ({ x: (ring[i * 2] / ex - here[0]) * metres, z: (ring[i * 2 + 1] / ex - here[1]) * metres }));
   const s = size(pts);
   if (s.d < R || s.inside) console.log(`overture ${part ? "part" : "building"} ${id}${of ? ` of ${of}` : ""} ${s.d.toFixed(0)} m, ${s.w.toFixed(0)}x${s.h.toFixed(0)} m, ${pts.length} pts [${tile.sources[src]?.[0]}] ${JSON.stringify(facts)}`);
+  if (process.env.RING && String(id).startsWith(process.env.RING)) console.log(`ring ${JSON.stringify(pts.map((q) => [+q.x.toFixed(2), +q.z.toFixed(2)]))}`);
 }
 console.log(`# overture ${release}`);
 const c = await collectChunk(chunkCoord(0), chunkCoord(0), origin);

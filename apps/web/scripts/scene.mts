@@ -1,4 +1,4 @@
-// Usage, from apps/web: ../server/node_modules/.bin/tsx scripts/scene.mts <placeId> <outDir> [shotName…]
+// Usage: pnpm look <placeId> <outDir> [shotName…]
 // Photographs an authored landmark from cameras given in its own frame ("shots" in its place.json). It opens the place
 // by plain coordinates, never through the launcher, so it also proves a record is found by where it is.
 // NIGHT=1 takes the same pictures by starlight and leaves the thumbnail alone. By day, the shot called "thumb" also becomes the place's thumb.webp.
@@ -9,14 +9,14 @@ import { recordOf } from "@somewhere/scenes";
 
 type Shot = { eye: number[]; look: number[]; fov: number; size?: [number, number]; home?: number[] };
 const [id, out, ...only] = process.argv.slice(2);
-const site = process.env.SITE ?? "http://localhost:5173/";
+const site = process.env.SITE ?? `http://localhost:${process.env.SOMEWHERE_WEB_PORT ?? 5173}/`;
 const record = recordOf(id);
 if (!record) throw new Error(`no place called ${id} in packages/places. If you just added it, run pnpm places.`);
 const folder = new URL(`../../../packages/places/${id}/`, import.meta.url);
 const shots = (JSON.parse(readFileSync(new URL("place.json", folder), "utf8")) as { shots: Record<string, Shot> }).shots;
 mkdirSync(out, { recursive: true });
 
-const browser = await chromium.launch({ channel: "chromium", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await chromium.launch({ channel: "chromium", args: process.platform === "darwin" ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] : ["--enable-gpu", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.on("pageerror", (e) => console.log("PAGEERROR", e.message));
 page.on("console", (m) => m.type() === "error" && console.log("CONSOLE", m.text().slice(0, 400)));

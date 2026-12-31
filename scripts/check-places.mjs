@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const root = process.env.PLACES_ROOT ? `${process.env.PLACES_ROOT}/` : fileURLToPath(new URL("..", import.meta.url));
-const ts = createRequire(`${root}packages/scenes/`)("typescript");
+const ts = createRequire(process.env.PLACES_TOOLS ?? `${root}packages/scenes/`)("typescript");
 const places = `${root}packages/places/`;
 const args = process.argv.slice(2);
 const base = args.includes("--base") ? args.splice(args.indexOf("--base"), 2)[1] : null;

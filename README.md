@@ -1,52 +1,47 @@
-# Planet Crossing
+# Earth Crossing
 
-A private walk for two to four people, through a real place on Earth.
+Walk the real Earth with your friends, as little dolls.
 
-Dress a doll, search for any address, and share the room code. You explore together or apart, set out a birthday table in the street, and take home a postcard.
+![The opening screen: a doll in a red hat beside nine places to visit](docs/images/launcher.jpg)
 
-Every world is built live from OpenStreetMap when you arrive. Streets, footprints, walls, fences, water and terrain come from map data. Where somebody recorded a building's height, floor count, roof shape or colour, that is what you see. Trees, street lamps and benches stand where they are mapped, and generated ones only fill the rest. Shops appear only where a shop is mapped.
+Search for any address and the streets are built around you from open map data. Bring up to three friends with a room code, set out a birthday table in the road, watch the real stars come out, and take home a postcard. Some places are built by hand, by people who care about them. **You can build one too.**
 
-Each wall knows whether it faces the street, a neighbour it touches, the back or the side, and its windows, doors and awnings follow from that. Front doors face a street they can actually see, and no wall or fence is ever drawn across a door's way out. A colour or roof shape nobody recorded is borrowed from comparable buildings on the same side of the same street, never across a main road, railway or river. A roof colour is only borrowed between roofs of the same kind, flat or pitched. Where nothing nearby is recorded either, the street side gets one regional choice, so a row reads as a row, and a flat roof stays plaster or concrete rather than tile. Those choices are labelled defaults, not evidence. Facade details are styling, not a survey.
+## Play
 
-Where OpenStreetMap is missing buildings, their outlines come from [Overture Maps](https://overturemaps.org), which includes outlines that Microsoft and Google detected in aerial and satellite imagery. Those are real footprints, but most carry no height. Where a building's height is not recorded, it is taken from measured buildings of the same kind and similar size close by, preferably on the same side of the same street and never across a main road, railway or river, but only where enough of them are measured and they agree. Only measured heights are lent this way, never estimated or borrowed ones, and a recorded floor count still wins. Failing that, a height measured offline from satellite imagery is used where it passed held-out checks; then a height borrowed from similar buildings nearby that agree, never from a tower; then a modest default. Where no source has a building, none is invented.
-
-Each building carries a record of every attribute it was drawn from, with its source, a confidence and whether it was observed, estimated, inferred or a default. Each chunk reports those counts as `evidence`.
-
-## Run it
-
-Needs Node.js 22+ and pnpm 10+. No API keys.
+Needs [Node.js](https://nodejs.org) 22+ and [pnpm](https://pnpm.io/installation) 10+. No accounts, no keys.
 
 ```bash
+git clone https://github.com/ldang04/earth-crossing.git
+cd earth-crossing
 pnpm install
 pnpm dev
 ```
 
-Open http://localhost:5173. The room server and geocoder proxy run on port 8787.
+Open http://localhost:5173, make a doll and pick a place.
 
-## Put it online
+## Play with friends
 
-The site is a Cloudflare Worker at https://planet-crossing.warrensandbox.fyi. Rooms and search run on your own computer, reached through a Cloudflare Tunnel, so they work only while it is awake and online.
+You do not need to wait for a merge or host anything. This works from any branch, including the place you just built.
 
-```bash
-pnpm online    # room server and tunnel, until Ctrl+C
-pnpm release   # build the site and publish it
-```
+| | |
+| --- | --- |
+| **Same Wi-Fi** | `pnpm party` |
+| **Anywhere** | `pnpm party --online` (needs the free [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/); no account) |
 
-After changing anything the server uses, publish and restart `pnpm online` together: a browser and server with different generators refuse to share a room. Restarting ends every open room. The tunnel needs `cloudflared` and its key in `~/.cloudflared`; neither the key nor the login belongs in this repo. Addresses and limits are in `deploy/` and `apps/server/src/limits.ts`.
+It prints an address to send to your friends. You pick a place, then read them the room code from the top right. They type it under **Have a room code?** The party lasts until you press `Ctrl+C`. Friends only need a browser.
 
-## Two-window recipe
+Everyone plays the copy on **your** computer, so nobody else has to download the branch.
 
-1. Open http://localhost:5173. Make a doll, then tap one of the pictured places, or search for anywhere and pick a match.
-2. Copy the room code from the top right, or open the room menu and copy the invite link.
-3. Open a private window (a normal second tab works too). Type the code under **Have a room code?**, or paste the link.
-4. The guest steps out of a portal about two metres from the host.
-5. Press `B`, choose the table, click to place it, then put the cake on top.
-6. Walk away from each other. Names at the edge of the screen show direction and distance.
-7. Come back. The table is where you left it.
-8. Stand by the cake and press `E` to blow out the candles.
-9. Press `C` to set up the camera. The other window chooses **Join photo**, then the photographer presses the shutter. Both windows get the same postcard.
+## Build a place
 
-Good places to try: `Cortina d'Ampezzo`, `Hoi An, Vietnam`, `Grove Street, New York`, `Praça do Comércio, Lisbon`.
+Somewhere from your childhood, somewhere you once stood with your mouth open, or somewhere that is simply cool. If you have a coding agent such as Claude Code or Cursor, open this folder in it and say:
+
+> Build out the pyramids at Giza for me.
+
+The [build-a-place skill](.claude/skills/build-a-place/SKILL.md) takes it from there. Your agent asks what the place means to you, finds open data, models it, photographs it, compares it with the rest of the world and prepares a pull request. Your job is to know the place and be hard to please. Once it is merged, everyone can go there.
+
+- [Places built so far](PLACES.md)
+- [How to contribute, and the few rules](CONTRIBUTING.md)
 
 ## Controls
 
@@ -68,54 +63,23 @@ Good places to try: `Cortina d'Ampezzo`, `Hoi An, Vietnam`, `Grove Street, New Y
 
 Phones get a thumb stick and buttons for the same actions.
 
-## Good to know
+## Find your way around the code
 
-- Rooms live in the server's memory. They end when everyone leaves or the server restarts.
-- A dropped connection keeps its place for 60 seconds. If the host leaves, a guest becomes host.
-- Click the place name, top left, to go somewhere else: search for anywhere, or pick a suggested place. The host takes everyone along under the same room code, and decorations stay behind. A guest sets off alone into a new room.
-- Walk off any edge and you land on whatever is below; there is no jump button and no harm in it. Steps and ramps are the only way back up. Ground too steep to stand on carries you down to ground that isn't. Water, walls and railings still stop you.
-- Feet are heard on stone, grass or sand, quicker at a run. Friends within 14 metres are heard softly too. The room menu has a switch, "Little sounds", that turns every sound off.
-- What you say appears in a bubble over your head for a few seconds, up to 120 characters. The room passes it to the people there and keeps nothing, so anyone who arrives later sees nothing earlier.
-- Some emotes last until you walk away. In the postcard camera the same sheet gives you poses, and everyone's card comes out the same.
-- The eye button, top right, has the camera settings: Classic or Follow, turning speed, inversion and mouse lock. They are remembered in your browser.
-- A room holds up to 32 decorations, mixed from any set. Blankets can be walked on and have things set out on them. Campfires light and go out with `E`, like candles. Tables need ground flatter than 8 degrees, so steep streets refuse them.
-- Anyone who may decorate can switch the room between day and night. The stars are the real ones over that place at ten in the evening, on today's date. The moon is only for light and is not where the real one is.
-- Added outlines never cross a road or another building. Doubtful detections, specks and duplicates are left out.
-- Mapped walls and fences open where a road or a mapped gate crosses them, and in front of any front door they stand across. A plot walled all round with no way in gets a gate in line with its door, at a driveway, or else nearest a road, all recorded as inferred.
-- A building mapped as separate parts is drawn from its parts. A part held up off the ground leaves the ground under it walkable.
-- Imagery heights are published offline (`apps/server/src/enrich/heights.ts`) and pinned when a room opens. Its `evaluate` step compares the Phase 1 fallback, the estimator, measured neighbours and the combination on masked measured heights, per place and with every place weighted equally; the neighbour rule is chosen on development places and judged once on fresh ones. Tiles are pinned so a late or missing tile is missing for everyone in the room. `SOMEWHERE_ENRICH=off` leaves them out. Candidate sources for the rest of the world are compared in `docs/enrichment-sources.md`.
-- Outlines are cached in `apps/server/.cache`. It is safe to delete. If Overture cannot be reached, the room uses OpenStreetMap alone.
-- Friends see the place name, never the house number you typed.
+| | |
+| --- | --- |
+| `packages/places` | One folder for each hand-built place |
+| `packages/scenes` | Turns map tiles into streets, buildings and planting |
+| `packages/shared` | Movement, collision, room protocol |
+| `apps/web` | Doll studio, launcher, the world, postcards |
+| `apps/server` | Rooms and search |
 
-## Tests
+[How the world is made](docs/how-it-works.md) · [Putting it online for good](docs/deploying.md)
 
-```bash
-pnpm lint
-pnpm test        # geometry, placement rules, live map chunks, rooms
-pnpm test:e2e    # two real browsers in four real places; needs a network connection
-pnpm build
+## Privacy
 
-# With `pnpm dev` running, from apps/web:
-npx tsx scripts/audit.mts "Jemaa el-Fnaa, Marrakesh"  # overlaps, and browser against server
-node scripts/cost.mjs "Jemaa el-Fnaa, Marrakesh"      # time to first walk, p50/p95 frame time, triangles; then `off` leaves out added outlines, and a site URL measures another server
-npx tsx scripts/inspect.mts "Jemaa el-Fnaa, Marrakesh" 40  # each nearby building's record and design, walls and gates
-node scripts/views.mjs views.json out/ [siteUrl]        # photographs from fixed camera positions, for before and after
-npx tsx scripts/trapped.mts                             # after changing a landmark: places someone could fall into and never leave
-npx tsx scripts/doors.mts <alias>                       # walks out of every front door near an aliased place
-```
+Rooms live in the server's memory and are gone when everyone leaves. Chat is passed on and never kept. Friends see a place's name, never the house number you typed. Searches go to [Photon](https://photon.komoot.io), or to OpenStreetMap's Nominatim if it does not answer.
 
-`scripts/fixtures/views.json` names places by alias. The addresses live in `scripts/fixtures/places.local.json`, which is never committed.
-
-For development studies, start the server with `SOMEWHERE_STUDY="hide=roofShape,wallColour"` to hide recorded fields, or `records=<name>` to add reference records from `apps/server/.cache/study/<name>.json` (`{"records": {"<Overture id>": {"roofShape": "hipped"}}}`). Rooms pin the study, and production ignores it. `SOMEWHERE_SERVER_PORT` and `SOMEWHERE_WEB_PORT` run a second copy beside the first.
-
-## Layout
-
-- `packages/shared`: movement, collision, placement rules, room protocol
-- `packages/scenes`: turns map tiles into streets, buildings and planting, the same way on client and server
-- `apps/server`: geocoder proxy and authoritative rooms
-- `apps/web`: entry studio, world, decorating, postcard camera
-
-## Attribution
+## Credits
 
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
 - Extra building outlines, and walls and fences: [Overture Maps Foundation](https://overturemaps.org) (ODbL), including Microsoft ML Buildings (ODbL) and Google Open Buildings (CC BY 4.0)
@@ -124,3 +88,5 @@ For development studies, start the server with `SOMEWHERE_STUDY="hide=roofShape,
 - Elevation: Mapzen / AWS Terrain Tiles (Terrarium), including SRTM, GMTED2010, ETOPO1 and 3DEP sources
 - Stars: positions, brightness and colours from [Wikidata](https://www.wikidata.org) (CC0), written once by `apps/web/scripts/stars.mts`
 - Search: [Photon](https://photon.komoot.io) on OpenStreetMap data
+
+Code is under the [MIT licence](LICENSE). Map data keeps its own terms, mostly the [Open Database Licence](https://opendatacommons.org/licenses/odbl/), and the credit line in the game has to stay.

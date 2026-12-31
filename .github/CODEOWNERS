@@ -1,0 +1,4 @@
+# Only the people named here can approve a merge into main. To let someone else approve, add them to the line below
+# and give them write access to the repository. To let them approve places and nothing else, add:
+#   /packages/places/ @ldang04 @their-name
+* @ldang04

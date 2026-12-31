@@ -1,4 +1,4 @@
-// Usage, from apps/web: SITE=http://localhost:5173/ ../server/node_modules/.bin/tsx scripts/trapped.mts [destinationId…]
+// Usage: pnpm trapped [destinationId…]
 // Looks for places a walker can fall into and never leave. It opens a room for each destination, builds the same streets
 // the room does, and floods outward from the arrival by the rules of movement. Walking off an edge is a one-way street that
 // ends wherever stepMovement lands. Whatever can reach neither the arrival nor the edge of the searched square is a trap.
@@ -10,7 +10,7 @@ import { CollisionWorld, DESTINATIONS, PLAYER_RADIUS, PRESETS, TICK, WALK_SPEED,
 import { WORLD_VERSION, buildCollision, pinFootprints, pinTileTemplate, recordOf } from "@somewhere/scenes";
 
 const only = process.argv.slice(2);
-const site = process.env.SITE ?? "http://localhost:5173/";
+const site = process.env.SITE ?? `http://localhost:${process.env.SOMEWHERE_WEB_PORT ?? 5173}/`;
 const cache = process.env.CACHE;
 type Place = { origin: WorldOrigin; chunks: CollisionPayload[] };
 
