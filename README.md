@@ -74,7 +74,7 @@ Phones get a thumb stick and buttons for the same actions.
 - A dropped connection keeps its place for 60 seconds. If the host leaves, a guest becomes host.
 - Click the place name, top left, to go somewhere else: search for anywhere, or pick a suggested place. The host takes everyone along under the same room code, and decorations stay behind. A guest sets off alone into a new room.
 - Walk off any edge and you land on whatever is below; there is no jump button and no harm in it. Steps and ramps are the only way back up. Ground too steep to stand on carries you down to ground that isn't. Water, walls and railings still stop you.
-- Feet are heard on stone, grass or sand, quicker at a run. Friends within 14 metres are heard softly too. Sound can be turned off in the place menu.
+- Feet are heard on stone, grass or sand, quicker at a run. Friends within 14 metres are heard softly too. The room menu has a switch, "Little sounds", that turns every sound off.
 - What you say appears in a bubble over your head for a few seconds, up to 120 characters. The room passes it to the people there and keeps nothing, so anyone who arrives later sees nothing earlier.
 - Some emotes last until you walk away. In the postcard camera the same sheet gives you poses, and everyone's card comes out the same.
 - The eye button, top right, has the camera settings: Classic or Follow, turning speed, inversion and mouse lock. They are remembered in your browser.
