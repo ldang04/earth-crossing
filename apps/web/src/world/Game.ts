@@ -4,6 +4,7 @@ import {
   type Arrival as Arrivals, type AvatarSpec, type EmoteKind, type MoveInput, type MoveState, type Prop, type PropKind, type RoadSample, type ServerMessage, type Shot, type Verdict,
 } from "@somewhere/shared";
 import { Doll } from "../doll/Doll.ts";
+import { prepare } from "../doll/emoteProps.ts";
 import type { RoomClient, Welcome } from "../net/RoomClient.ts";
 import { BLUR, develop, frameShare, scaleFov, tripod, type Postcard } from "../photo/postcard.ts";
 import { Markers, type Mark } from "../ui/Markers.ts";
@@ -161,7 +162,8 @@ export class Game {
         for (const [id, x, z, yaw, speed] of m.p) this.remotes.get(id)?.push(m.now, x, z, yaw, speed);
         return;
       case "emote":
-        this.remotes.get(m.id)?.doll.play(m.kind, this.pictured(m.id));
+        // Someone whose street has not loaded would only start it once it no longer means anything.
+        if (this.remotes.get(m.id)?.loaded) this.remotes.get(m.id)!.doll.play(m.kind, this.pictured(m.id));
         return;
       case "prop":
         if (this.pending === m.ref) {
@@ -270,6 +272,7 @@ export class Game {
     this.y = this.streamer.collision.height(at.x, at.z);
     this.rig.snapTo(at.x, this.y, at.z, at.yaw);
     this.ready = true;
+    prepare();
     this.doll.root.visible = true;
     const view = this.room.welcome?.arrival;
     // Friends who land beside each other share the same first sight.
@@ -651,10 +654,21 @@ export class Game {
   }
 
   emote(kind: EmoteKind) {
-    if (!this.ready) return;
-    this.doll.play(kind, this.pictured(this.room.view.me));
+    window.clearTimeout(this.waiting);
+    if (!this.ready || this.dead) return;
+    // The room drops anything quicker than this, and nobody should see a face their friends do not. The last one asked for waits its turn.
+    const early = this.emotedAt + 290 - performance.now();
+    if (early > 0) return void (this.waiting = window.setTimeout(() => this.emote(kind), early));
+    this.emotedAt = performance.now();
+    const posing = this.pictured(this.room.view.me);
+    // Alone, you turn to show yourself your own face. Beside a friend, it is for them.
+    const alone = ![...this.remotes.values()].some((r) => r.loaded && Math.hypot(r.x - this.state.x, r.z - this.state.z) < 12);
+    if (alone && !posing && !this.reach && Math.hypot(this.state.vx, this.state.vz) < 0.1) this.face = this.rig.yaw + Math.PI + 0.3;
+    this.doll.play(kind, posing);
     this.room.send({ t: "emote", kind });
   }
+  private emotedAt = -1000;
+  private waiting = 0;
   /** Purely visual turn, dropped with the next step. */
   private face: number | null = null;
   private shownYaw = 0;
