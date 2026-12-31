@@ -253,11 +253,11 @@ export class Doll {
   get playing() {
     return this.emote?.kind ?? null;
   }
-  /** How far a name over this head should move up just now, in metres. */
   /** Out of the way of a lens that is inside our own head, or tipped up at the sky past it. */
   set bare(on: boolean) {
     this.props.root.visible = !on;
   }
+  /** How far a name over this head should move up just now, in metres. */
   get crown() {
     const top = 0.687 * DOLL_SCALE + this.props.crest - 1.95;
     return Math.max(0, this.props.lift + Math.min(1, this.props.lift * 4) * top);

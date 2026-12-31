@@ -84,7 +84,8 @@ export function EmotePicker({ open, onOpen, onPick, camera = false }: { open: bo
                 aria-keyshortcuts={x.key}
                 style={{ "--i": Math.floor(i / ACROSS) + (i % ACROSS) } as CSSProperties}
                 onFocus={() => setAt(i)}
-                onPointerEnter={(e) => e.currentTarget.focus({ preventScroll: true })}
+                // Only a mouse that really moved. A sheet that opens under a resting one should not take the keyboard's place away.
+                onPointerMove={(e) => (e.movementX || e.movementY) && e.currentTarget !== document.activeElement && e.currentTarget.focus({ preventScroll: true })}
                 onClick={() => onPick(x.kind)}
               >
                 {EMOTE_ICONS[x.kind]}
