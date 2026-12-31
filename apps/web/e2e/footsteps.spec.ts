@@ -28,7 +28,9 @@ const walk = async (page: Page, route: Spot[]) => {
 };
 /** Everything the page plays as a footfall from here on. */
 const listen = (page: Page) => page.evaluate(async () => {
-  const { sound } = await import(/* @vite-ignore */ "/src/ui/sound.ts" as string);
+  // The very copy the game uses: the dev server gives an edited file a new address.
+  const url = performance.getEntriesByType("resource").map((r) => r.name).find((n) => n.includes("/src/ui/sound.ts"))!;
+  const { sound } = await import(/* @vite-ignore */ url);
   const play = sound.step;
   (window as any).__steps = [];
   sound.step = (on: string, hurry: number, foot: string, loud: number) => { (window as any).__steps.push({ on, hurry, foot, loud }); play(on, hurry, foot, loud); };

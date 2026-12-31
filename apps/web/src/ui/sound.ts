@@ -51,27 +51,29 @@ function puff(at = 0, length = 0.2, freq = 900, gain = 0.6) {
 }
 
 let noise: AudioBuffer | null = null;
-/** A brush of noise that starts at once and dies away: the grain of whatever is under a shoe. */
-function scuff(length: number, freq: number, q: number, gain: number) {
+/** A breath of muffled noise that swells and fades, with no pitch and no edge to it: a soft sole, not a tap. */
+function hush(at: number, swell: number, length: number, below: number, gain: number) {
   if (!ctx || !out || muted || ctx.state !== "running") return;
   if (!noise) {
-    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
-  const t = ctx.currentTime;
+  const t = ctx.currentTime + at;
   const s = ctx.createBufferSource();
   s.buffer = noise;
   const f = ctx.createBiquadFilter();
-  f.type = "bandpass";
-  f.frequency.value = freq;
-  f.Q.value = q;
+  f.type = "lowpass";
+  f.Q.value = 0.3;
+  // It closes as it fades, the way a real footfall loses its brightness first.
+  f.frequency.setValueAtTime(below, t);
+  f.frequency.exponentialRampToValueAtTime(below * 0.45, t + length);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(gain, t + 0.004);
-  g.gain.exponentialRampToValueAtTime(0.001, t + length);
+  g.gain.setTargetAtTime(gain, t, swell / 3);
+  g.gain.setTargetAtTime(0, t + swell, (length - swell) / 4);
   s.connect(f).connect(g).connect(out);
-  s.start(t, Math.random() * 0.8, length + 0.02);
+  s.start(t, Math.random() * 1.5, length + 0.1);
 }
 
 /** What a foot comes down on, as far as the ear can tell. */
@@ -96,13 +98,15 @@ export const sound = {
   shutter: () => { puff(0, 0.05, 3200, 1.2); puff(0.07, 0.07, 2100, 1); },
   /** Feet landing from a height: a soft thump, fuller the faster it was. */
   land: (speed: number) => { const k = Math.min(1, speed / 16); note(120 - k * 30, 0, 0.14, 0.35 + k * 0.5, "sine", 0.55); puff(0, 0.12 + k * 0.1, 420, 0.3 + k * 0.5); },
-  /** One footfall. No two are quite alike, and at a run they are shorter and firmer, with a lilt from foot to foot. */
+  /** One footfall, meant to be felt more than heard. One foot leads and the other barely sounds, so a run is a lope and not a rattle. */
   step: (on: Footing, hurry: number, foot: "left" | "right", loud = 1) => {
-    const v = loud * (0.85 + Math.random() * 0.3) * (1 + hurry * 0.3) * (foot === "left" ? 1 : 0.86 - hurry * 0.2);
-    const p = (0.93 + Math.random() * 0.14) * (1 + hurry * 0.1);
-    if (on === "grass") { scuff(0.1 - hurry * 0.035, 3000 * p, 0.6, 0.3 * v); scuff(0.06, 620 * p, 0.9, 0.5 * v); }
-    else if (on === "sand") scuff(0.12 - hurry * 0.045, 1200 * p, 0.6, 0.55 * v);
-    else { scuff(0.045, 1700 * p, 1.1, 0.36 * v); note(165 * p, 0, 0.06, 0.27 * v, "sine", 0.6); }
+    const v = loud * (0.75 + Math.random() * 0.5) * (foot === "left" ? 1 : 0.3) * (1 + hurry * 0.15);
+    const p = 0.85 + Math.random() * 0.3;
+    // Nobody walks like a clock.
+    const at = Math.random() * 0.018;
+    if (on === "grass") { hush(at, 0.022, 0.13, 420 * p, 0.42 * v); hush(at + 0.012, 0.035, 0.15, 1900 * p, 0.05 * v); }
+    else if (on === "sand") { hush(at, 0.03, 0.16, 520 * p, 0.38 * v); hush(at + 0.01, 0.04, 0.17, 1500 * p, 0.05 * v); }
+    else hush(at, 0.014, 0.11, 480 * p, 0.55 * v);
   },
   blow: () => { puff(0, 0.5, 700, 0.8); [880, 1109, 1319, 1760].forEach((f, i) => note(f, 0.45 + i * 0.07, 0.3, 0.35, "triangle")); },
 };
