@@ -824,8 +824,9 @@ export class Game {
       marks.push({ id: p.id, kind: "friend", text: p.online ? p.name : `${p.name} is reconnecting`, at: r.head, metres: Math.hypot(r.x - x, r.z - z), faint: !p.online, visible: !r.arrival });
     }
     this.markers.update(marks, this.camera);
-    const heads = [...this.remotes.values()].map((r) => ({ id: r.id, at: r.head }));
-    heads.push({ id: this.room.view.me, at: new THREE.Vector3(x, this.y + 1.95, z) });
+    const heads = [...this.remotes.values()].map((r) => ({ id: r.id, at: r.head, tall: r.head.y - r.y, inside: false }));
+    const tall = 1.95 + this.doll.crown;
+    heads.push({ id: this.room.view.me, at: new THREE.Vector3(x, this.y + tall, z), tall, inside: this.rig.veil > 0.5 });
     this.bubbles.update(heads, this.camera, this.markers);
   }
 

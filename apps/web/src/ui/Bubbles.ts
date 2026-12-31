@@ -3,10 +3,8 @@ import { chatLength } from "@somewhere/shared";
 import { calm } from "../world/Effects.ts";
 import type { Markers } from "./Markers.ts";
 
-/** Metres from the point just over a head, where the name hangs, up to the tip of the bubble. Leaves room for a symbol between. */
-export const BUBBLE_LIFT = 1.05;
-/** Metres from that same point down to the ground. */
-const TALL = 1.95;
+/** Metres from the point just over a head, where the name hangs, up to the tip of the bubble. That point already clears an emote's symbol. */
+export const BUBBLE_LIFT = 0.3;
 /** Messages standing over one person at a time. */
 const STACK = 3;
 /** Between two bubbles of one person, and between two people. */
@@ -28,7 +26,8 @@ type Speaker = {
   /** Where the tip wants to be, where the stack is drawn from there, and how much room it takes. */
   tip: { x: number; y: number }; off: { x: number; y: number }; want: { x: number; y: number }; w: number; h: number; metres: number;
 };
-type Head = { id: string; at: THREE.Vector3 };
+/** `tall` is how far `at` is off the ground. `inside` is our own head with the lens in it, or looking up past it: there is nothing to hang a bubble over. */
+type Head = { id: string; at: THREE.Vector3; tall: number; inside?: boolean };
 
 /** What people say, over their heads. Kept apart, kept on the screen, and gone again after a few seconds. */
 export class Bubbles {
@@ -175,7 +174,10 @@ export class Bubbles {
     const first = standing[0]?.h ?? s.h;
 
     let x: number, over: number, under: number;
-    if (spot && edge) {
+    if (head.inside) {
+      x = w / 2;
+      over = under = bottom;
+    } else if (spot && edge) {
       // Beside the arrow. The label is about thirty pixels tall.
       x = spot.x;
       over = spot.y - 24;
@@ -185,7 +187,7 @@ export class Bubbles {
       const name = spot?.y ?? this.project(head.at, 0, camera, w, h).y;
       x = tip.x;
       over = Math.min(tip.y, name - (spot ? 42 : 14));
-      under = this.project(head.at, -TALL, camera, w, h).y + 16;
+      under = this.project(head.at, -head.tall, camera, w, h).y + 16;
     }
     // Someone near the top of the screen speaks from under their feet, so the words never cover them.
     const was = s.below ? under : over;
