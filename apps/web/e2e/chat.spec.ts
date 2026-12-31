@@ -164,7 +164,7 @@ test("bubbles hold plain text, stack, go away, and leave with their speaker", as
 
   // Behind the camera, the words are by the arrow.
   await a.waitForTimeout(10_000);
-  await a.evaluate(() => { const g = (window as any).__game; const r = [...g.remotes.values()][0]; g.rig.setMode("look"); g.rig.yaw = Math.atan2(g.state.x - r.x, g.state.z - r.z); });
+  await a.evaluate(() => { const g = (window as any).__game; const r = [...g.remotes.values()][0]; g.rig.jump(); g.rig.yaw = Math.atan2(g.state.x - r.x, g.state.z - r.z); });
   await b.keyboard.down("Shift");
   await b.evaluate(() => { const g = (window as any).__game; const r = [...g.remotes.values()][0]; g.rig.yaw = Math.atan2(g.state.x - r.x, g.state.z - r.z); });
   await b.keyboard.down("w");
