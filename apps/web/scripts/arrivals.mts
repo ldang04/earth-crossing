@@ -44,7 +44,8 @@ const WALKS: Record<string, Walk[]> = {
   "grand-canyon": [
     { say: "is held by the rail to the north", from: [-12, 3], to: [-8, -90], y: [-3, 3] },
     { say: "is held by the rail to the east", from: [-12, 3], to: [90, -30], y: [-3, 3] },
-    { say: "is held by the rail to the west", from: [-12, 3], to: [-90, -40], y: [-3, 3] },
+    { say: "is held by the rail to the northwest", from: [-12, 3], to: [-40, -90], y: [-3, 3] },
+    { say: "goes over the edge past the end of the rail", from: [-46, 10], to: [-46.5, -90], y: [-200, -20] },
   ],
 };
 
@@ -111,7 +112,7 @@ for (const d of DESTINATIONS) {
       const g = (window as any).__game;
       // The page's own bundle of the shared movement code, the same file the game and the server run.
       const { stepMovement, quantizeInput } = await import(/* @vite-ignore */ "/@fs" + root + "/packages/shared/src/movement.ts");
-      const s = { x: from[0], z: from[1], vx: 0, vz: 0, yaw: 0 };
+      const s = { x: from[0], z: from[1], vx: 0, vz: 0, yaw: 0, y: 0, vy: 0 };
       for (let i = 0; i < 9000; i++) {
         const dx = to[0] - s.x, dz = to[1] - s.z;
         if (Math.hypot(dx, dz) < 0.4) break;

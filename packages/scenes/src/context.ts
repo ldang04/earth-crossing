@@ -586,7 +586,8 @@ async function fillGround(ground: Ground, origin: WorldOrigin, waters: Water[], 
       const z = bounds.minZ + (iz - MARGIN) * GROUND_STEP;
       jobs.push(
         sampleWorldHeight(origin, x, z).then((h) => {
-          const known = Number.isFinite(h) && h > -900 ? h : -origin.elevation0;
+          // Heights are measured from where the room opened, and a canyon can be deeper than any gap in the elevation data.
+          const known = Number.isFinite(h) && h + origin.elevation0 > -900 ? h : -origin.elevation0;
           raw[iz * STRIDE + ix] = site ? site.level(x, z, known) : known;
         }),
       );

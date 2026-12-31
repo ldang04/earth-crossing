@@ -16,7 +16,7 @@ const rail = EDGE.map(([x, z]) => {
 
 export const mather: LandmarkRecord = {
   id: "mather-point",
-  version: 1,
+  version: 2,
   family: "landscape",
   identity: { wikidata: "Q49469591", osm: ["node/359248419", "way/1361845575", "way/1361845576"] },
   anchor: { lat: 36.0617, lon: -112.1077 },
@@ -39,9 +39,10 @@ export const mather: LandmarkRecord = {
     },
     { shape: "deck", from: [-46, 14], to: [2, 3], half: 14, y0: 0.05, y1: 0.05 },
     { shape: "guard", line: rail, y: rail.map(() => 0.03), h: 1.08, style: "rail", skin: { color: "#5E5A54", finish: "plain" }, every: 1.9 },
-    // Low walls of the same limestone lead people along the rim either side of the point.
-    { shape: "guard", line: [[-43.4, 9.5], [-52, 6.5], [-62, 7.5], [-74, 8]], y: [0, 0, 0, 0], h: 0.62, style: "wall", skin: { ...KAIBAB, finish: "blocks" }, thick: 0.55 },
-    { shape: "guard", line: [[-22.2, 20.5], [-20, 32], [-17, 44], [-6, 57], [6, 66]], y: [0, 0, 0, 0, 0], h: 0.62, style: "wall", skin: { ...KAIBAB, finish: "blocks" }, thick: 0.55 },
+    // Low walls of the same limestone lead people along the rim either side of the point. Each leaves a gap beside the rail,
+    // where whoever wants the edge itself can walk out to it.
+    { shape: "guard", line: [[-48.5, 7.7], [-52, 6.5], [-62, 7.5], [-74, 8]], y: [0, 0, 0, 0], h: 0.62, style: "wall", skin: { ...KAIBAB, finish: "blocks" }, thick: 0.55 },
+    { shape: "guard", line: [[-19.6, 33.5], [-17, 44], [-6, 57], [6, 66]], y: [0, 0, 0, 0], h: 0.62, style: "wall", skin: { ...KAIBAB, finish: "blocks" }, thick: 0.55 },
     { shape: "scatter", ring: [[-43, 12], [-34, 4.5], [-31, 8], [-40, 17]], y: 0, count: 9, size: [0.2, 0.75], skin: KAIBAB, seed: 5 },
     { shape: "scatter", ring: [[-9, 8], [-2.5, 4], [-4, 8.5], [-9, 12]], y: 0, count: 6, size: [0.2, 0.6], skin: KAIBAB, seed: 6 },
     { shape: "props", kind: "tree_conifer", at: [[-50, 0, 20, 0.62], [-56, 0, 14, 0.7], [-48, 0, 31, 0.8], [-27, 0, 41, 0.72], [-58, 0, 27, 0.9]], color: "#5C7A4A", solid: 0.25 },

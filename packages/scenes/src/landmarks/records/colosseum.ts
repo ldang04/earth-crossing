@@ -106,8 +106,9 @@ const arena: Part[] = [
   { shape: "path", line: loop(22.4, 39.9, 0.06), half: 1.75, skin: EARTH },
   { shape: "prism", ring: ring(PIT[0], PIT[1]), y0: -7, y1: -6.3, side: EARTH, top: EARTH, solid: false },
   { shape: "prism", ring: stage, y0: -0.5, y1: 0.08, side: { color: "#A9845C", finish: "plain" }, top: EARTH, solid: false },
-  ...Array.from({ length: 6 }, (_, i): Part => { const [a, b] = [STAGE - i * 3, STAGE - (i + 1) * 3]; return { shape: "deck", from: [0, a], to: [0, b], half: across(b) + 1, y0: 0.08, y1: 0.08 }; }),
-  { shape: "guard", line: pitEdge.filter(([, z]) => z > STAGE), y: Array(41).fill(0.06), h: 1.05, style: "rail", skin: IRON, every: 2 },
+  // Each strip is as wide as the stage at its wider end, so there is floor wherever floor is drawn.
+  ...Array.from({ length: 18 }, (_, i): Part => ({ shape: "deck", from: [0, STAGE - i], to: [0, STAGE - i - 1], half: across(STAGE - i) + 1, y0: 0.08, y1: 0.08 })),
+  { shape: "guard", line: [[across(STAGE) + 0.2, STAGE - 0.15], ...pitEdge.filter(([, z]) => z > STAGE), [-across(STAGE) - 0.2, STAGE - 0.15]], y: Array(43).fill(0.06), h: 1.05, style: "rail", skin: IRON, every: 2 },
   { shape: "guard", line: [[-across(STAGE) - 0.2, STAGE - 0.15], [across(STAGE) + 0.2, STAGE - 0.15]], y: [0.08, 0.08], h: 1.05, style: "rail", skin: IRON, every: 2 },
   ...[-2.1, 2.1].map((x) => beneath(x, STAGE + 0.6, -0.9, BRICK)),
   ...[-5.2, 5.2].map((x) => beneath(x, STAGE + 0.6, -1.2, TUFA)),
@@ -149,7 +150,7 @@ const triumph: Part[] = [
 
 export const colosseum: LandmarkRecord = {
   id: "colosseum-valley",
-  version: 1,
+  version: 2,
   family: "open-structure",
   identity: { wikidata: "Q10285", osm: ["relation/1834818", "way/136190595", "way/23590989", "way/709011412"] },
   anchor: { lat: 41.8902024, lon: 12.4923216 },

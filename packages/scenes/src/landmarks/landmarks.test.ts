@@ -246,9 +246,11 @@ describe("walking a landmark", () => {
       }
       expect(w.coverAt(...p.world(0, 0))).toBeNull();
     });
-    it(`holds the canyon rail all the way round (room ${e}, ${n})`, () => {
+    it(`holds the canyon rail all the way round, and leaves a way past the end of it (room ${e}, ${n})`, () => {
       const { w, p } = at("mather-point");
-      for (let a = 200; a <= 370; a += 10) {
+      expect(walk(w, p, [-40, 14], [-45.8, 10]).x).toBeCloseTo(-45.8, 0);
+      expect(walk(w, p, [-45.8, 10], [-46, -8]).z, "out onto the open rim").toBeLessThan(-7);
+      for (let a = 220; a <= 370; a += 10) {
         const r = (a * Math.PI) / 180;
         const end = walk(w, p, [-16, 4], [-16 + Math.cos(r) * 90, 4 + Math.sin(r) * 90]);
         expect(end.z, `heading ${a}`).toBeGreaterThan(-9.5);

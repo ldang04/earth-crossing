@@ -98,7 +98,7 @@ const plinth: Part[] = [
   ...[0, 1, 2, 3].flatMap((q): Part[] => (q === 0 ? ([[-42, -16.5], [16.5, 42]] as const) : ([[-42, 42]] as const)).map(([a, b]): Part => ({ shape: "bays", from: turn([a, EDGE], q), to: turn([b, EDGE], q), count: Math.round((b - a) / 4.2), y0: 0.7, h: 4.4, w: 2.7, arch: true, glass: "#DFE0E3", frame: SMOOTH, depth: 0.22 }))),
   // Two flights rise toward each other in the middle of the garden side.
   { shape: "terrace", from: [-3.4, EDGE - 0.2], to: [3.4, EDGE + 3.4], y0: -1, y1: PLINTH, side: MARBLE, top: { color: "#EEF0F2", finish: "paving" } },
-  ...([-1, 1] as const).map((s): Part => ({ shape: "flight", foot: [s * 15.4, EDGE + 1.75], head: [s * 3.3, EDGE + 1.75], half: 1.55, y0: 0.4, y1: PLINTH, steps: 24, skin: SMOOTH })),
+  ...([-1, 1] as const).map((s): Part => ({ shape: "flight", foot: [s * 15.4, EDGE + 1.65], head: [s * 3.3, EDGE + 1.65], half: 1.65, y0: 0.4, y1: PLINTH, steps: 24, skin: SMOOTH })),
 ];
 
 /** The mosque and its mirror image, red sandstone under three white domes, each facing the tomb. */
@@ -191,7 +191,7 @@ const garden: Part[] = [
 
 export const taj: LandmarkRecord = {
   id: "taj-mahal",
-  version: 1,
+  version: 2,
   family: "complex",
   identity: { wikidata: "Q9141", osm: ["way/375257537", "way/376367510", "way/376367511", "way/59156688", "way/1128521747"] },
   anchor: { lat: 27.1750258, lon: 78.0420893 },
