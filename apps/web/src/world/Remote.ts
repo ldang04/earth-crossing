@@ -79,7 +79,8 @@ export class Remote {
     this.shown += Math.atan2(Math.sin(this.yaw - this.shown), Math.cos(this.yaw - this.shown)) * (1 - Math.exp(-dt / 0.03));
     this.doll.root.rotation.y = this.shown;
     if (here) this.doll.update(dt, speed, this.shown);
-    this.head.set(x, this.y + 1.95, z);
+    // The name makes room for whatever is over their head.
+    this.head.set(x, this.y + 1.95 + this.doll.crown, z);
     if (this.arrival?.done) this.arrival = null;
   }
 }

@@ -2,25 +2,19 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { MAX_PROPS, PROP_SETS, PROP_SPECS, type EmoteKind, type PropKind } from "@somewhere/shared";
 import { ERRORS, RoomClient, hostTrip, type HostTrip, type Trip } from "../net/RoomClient.ts";
 import type { Profile } from "../profile.ts";
-import { Bag, Camera, Check, Chevron, Close, Copy, Door, Link, Plane, Smile } from "../ui/icons.tsx";
+import { Bag, Camera, Check, Chevron, Close, Copy, Door, Link, Plane } from "../ui/icons.tsx";
 import { sound } from "../ui/sound.ts";
 import { Darkroom } from "../photo/Darkroom.tsx";
 import type { Postcard } from "../photo/postcard.ts";
 import { propPortraits } from "./Decor.ts";
 import type { Game, GameEvents } from "./Game.ts";
 import { CameraPanel } from "./CameraPanel.tsx";
+import { EmotePicker, PICKER_KEY, emoteFor } from "./EmotePicker.tsx";
 import { PlacePill } from "./PlacePill.tsx";
 import { WorldCanvas } from "./WorldCanvas.tsx";
 import { stick, typing } from "./input.ts";
 import { Moon, Sun } from "../ui/skyIcons.tsx";
 import "./tray.css";
-
-const EMOTES: Array<{ kind: EmoteKind; key: string; label: string; face: string }> = [
-  { kind: "wave", key: "E", label: "Wave", face: "👋" },
-  { kind: "laugh", key: "1", label: "Laugh", face: "😆" },
-  { kind: "heart", key: "2", label: "Heart", face: "💛" },
-  { kind: "cheer", key: "3", label: "Cheer", face: "🎉" },
-];
 
 function Veil({ label, onBack }: { label: string; onBack: () => void }) {
   return (
@@ -363,6 +357,7 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
     if (photo && joined && !mine) room.send({ t: "photo", act: "decline" });
     game?.stopPhoto();
     setCard(null);
+    setEmotes(false);
     setMode("walk");
   };
   leavePhoto.current = () => mode === "postcard" && !card && packUp();
@@ -390,10 +385,11 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
       if (/^(Key[WASD]|Arrow)/.test(e.code)) window.setTimeout(() => setCoach(false), 2500);
       if (e.code === "KeyN" && !card) return void turnSky();
       if (mode === "postcard") {
-        const pose = EMOTES.find((x) => x.key === e.key.toUpperCase());
+        const pose = emoteFor(e.key);
         if (e.key === "Escape") packUp();
         else if (card) return;
-        else if (pose) game.emote(pose.kind);
+        else if (e.code === PICKER_KEY) setEmotes((v) => !v);
+        else if (pose) emote(pose);
         else if (mine && (e.code === "KeyC" || (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)))) game.take();
         return;
       }
@@ -411,8 +407,9 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
       }
       if (!walking) return;
       if (e.code === "KeyE" && game.interact()) return;
-      const hit = EMOTES.find((x) => x.key === e.key.toUpperCase());
-      if (hit) game.emote(hit.kind);
+      const hit = emoteFor(e.key);
+      if (hit) emote(hit);
+      else if (e.code === PICKER_KEY) setEmotes((v) => !v);
       else if (e.code === "KeyV") game.rig.jump();
       else if (e.code === "KeyP") {
         const spot = game.rig.locked ? { x: innerWidth / 2, y: innerHeight / 2 } : mouse.current;
@@ -482,7 +479,8 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
           {touch && mode !== "arrange" && !card && <Stick />}
           {reach && mode === "walk" && <button type="button" className="pill reach" onClick={() => game?.interact()}><kbd>E</kbd> {{ blow: "Blow out the candles", light: "Light the candles", douse: "Put out the fire", kindle: "Light the fire" }[reach]}</button>}
           {mode === "arrange" && game && <Tray game={game} held={held} count={view.props.size} allowed={allowed} set={set} onSet={setSet} onClose={() => arrange(false)} />}
-          {mode === "postcard" && game && <Darkroom room={room} game={game} photo={photo} mine={photo ? mine : wasMine.current} card={card} poses={touch ? EMOTES : null} onPose={emote} onClose={packUp} onAgain={plant} />}
+          {mode === "postcard" && game && <Darkroom room={room} game={game} photo={photo} mine={photo ? mine : wasMine.current} card={card} touch={touch} onClose={packUp} onAgain={plant} />}
+          {mode === "postcard" && !card && <EmotePicker camera open={emotes} onOpen={setEmotes} onPick={emote} />}
           {flash > 0 && <div key={flash} className="flash" />}
           {photo && !joined && mode !== "postcard" && passed !== photo.id && (
             <div className="pill ask" role="status">
@@ -492,12 +490,7 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
             </div>
           )}
           {mode === "walk" && <div className="tools">
-            {emotes && (
-              <div className="fan" role="menu">
-                {EMOTES.map((x) => <button key={x.kind} type="button" role="menuitem" className="round" aria-label={x.label} title={`${x.label} (${x.key})`} onClick={() => emote(x.kind)}>{x.face}</button>)}
-              </div>
-            )}
-            <button type="button" className="round" aria-label="Emotes" title="Emotes (E, 1, 2, 3)" aria-expanded={emotes} onClick={() => setEmotes((v) => !v)}><Smile /></button>
+            <EmotePicker open={emotes} onOpen={setEmotes} onPick={emote} />
             {allowed && <button type="button" className="round" aria-label={view.night ? "Make it day" : "Make it night"} title={`${view.night ? "Day" : "Night"} for everyone (N)`} onClick={turnSky}>{view.night ? <Sun /> : <Moon />}</button>}
             <button type="button" className="round" aria-label="Decorate" title="Decorate (B)" onClick={() => arrange(true)}><Bag /></button>
             <button type="button" className="round" aria-label="Postcard camera" title="Postcard camera (C)" onClick={plant}><Camera /></button>

@@ -9,7 +9,10 @@ export const MAX_PLAYERS = 4;
 export const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 export const cleanCode = (v: string) => [...v.toUpperCase()].filter((c) => CODE_ALPHABET.includes(c)).slice(0, 5).join("");
 
-export const EMOTE_KINDS = ["wave", "laugh", "heart", "point", "peace", "cheer", "blow"] as const;
+export const EMOTE_KINDS = [
+  "wave", "laugh", "heart", "point", "peace", "cheer", "blow",
+  "happy", "surprise", "blush", "sad", "rain", "angry", "sleepy", "think", "idea", "sing", "starry",
+] as const;
 export type EmoteKind = (typeof EMOTE_KINDS)[number];
 
 export type PlayerInfo = { id: string; name: string; avatar: AvatarSpec; host: boolean; online: boolean; x: number; z: number; yaw: number; here: boolean };
