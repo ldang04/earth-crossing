@@ -31,6 +31,8 @@ export type ClientMessage =
   | { t: "move"; e: number; seq: number; runs: Array<[number, number, 0 | 1, number]> }
   | { t: "emote"; kind: EmoteKind }
   | { t: "point"; x: number; y: number; z: number }
+  /** Something typed for everyone here. The room passes it on and forgets it. */
+  | { t: "say"; ref: number; text: string }
   | { t: "place"; ref: number; kind: PropKind; x: number; z: number; yaw: number; id?: string }
   | { t: "remove"; ref: number; id: string }
   | { t: "candles"; id: string; lit: boolean }
@@ -64,6 +66,9 @@ export type ServerMessage =
   | { t: "snap"; now: number; p: Array<[id: string, x: number, z: number, yaw: number, speed: number]> }
   | { t: "emote"; id: string; kind: EmoteKind }
   | { t: "point"; id: string; x: number; y: number; z: number }
+  /** `ref` comes back only to whoever said it, so they know it got through. */
+  | { t: "say"; id: string; text: string; ref?: number }
+  | { t: "unsaid"; ref: number; reason: "slow" | "unfit" }
   | { t: "prop"; prop: Prop; ref?: number }
   | { t: "unprop"; id: string }
   | { t: "refused"; ref: number; reason: Refusal }

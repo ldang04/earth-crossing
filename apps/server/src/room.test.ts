@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CollisionWorld, GROUND_SEGS, JOG_SPEED, PRESETS, createOrigin, quantizeInput, stepMovement, type CollisionPayload, type MoveState, type ServerMessage } from "@somewhere/shared";
+import { CollisionWorld, GROUND_SEGS, JOG_SPEED, PRESETS, createOrigin, quantizeInput, stepMovement, type ClientMessage, type CollisionPayload, type MoveState, type ServerMessage } from "@somewhere/shared";
 import { Room, SEAT_MS } from "./room.ts";
 
 const flat = (cx: number, cz: number): CollisionPayload => ({ cx, cz, heights: new Float32Array((GROUND_SEGS + 1) ** 2), waterHeights: null, buildings: [], waters: [], circles: new Float32Array(), doors: new Float32Array(), bridges: new Float32Array(), decks: new Float32Array(), maxSlope: 0, roads: [] });
@@ -141,6 +141,52 @@ describe("room", () => {
     room.handle(a.id, { t: "night", on: true });
     room.join("Cy", {}, (m) => late.push(m));
     expect(late[0]).toMatchObject({ t: "welcome", night: true });
+  });
+
+  it("passes a message on to the people here, cleaned, and keeps nothing", async () => {
+    const { room, join, run, a, b } = await pair();
+    const arriving = join("Cy");
+    room.handle(a.id, { t: "say", ref: 7, text: "  <b>hi</b>\u202e \n there 👋 " });
+    expect(b.last("say")).toEqual({ t: "say", id: a.id, text: "<b>hi</b> there 👋" });
+    expect(a.last("say"), "the sender hears that it got through").toEqual({ t: "say", id: a.id, text: "<b>hi</b> there 👋", ref: 7 });
+    room.handle(b.id, { t: "say", ref: 1, text: "hello back" });
+    expect(a.last("say")).toEqual({ t: "say", id: b.id, text: "hello back" });
+
+    const late = join("Di");
+    for (const p of [arriving, late]) room.handle(p.id, { t: "ready", x: 0, z: 0, yaw: 0 });
+    await run(200);
+    for (const p of [arriving, late]) expect(JSON.stringify(p.box), "nobody hears what was said before they arrived").not.toMatch(/there 👋|hello back/);
+    const kept = JSON.stringify([...room.players.values()].map((p) => ({ ...p, send: null }))) + JSON.stringify([...room.props.values()]);
+    expect(kept).not.toMatch(/there 👋|hello back/);
+  });
+
+  it("lets a few messages through at once, then about one a second for each person", async () => {
+    const { room, run, a, b } = await pair();
+    const heard = () => b.box.filter((m) => m.t === "say" && m.id === a.id).length;
+    for (let ref = 1; ref <= 7; ref++) room.handle(a.id, { t: "say", ref, text: `message ${ref}` });
+    expect(heard()).toBe(4);
+    expect(a.box.filter((m) => m.t === "unsaid")).toEqual([5, 6, 7].map((ref) => ({ t: "unsaid", ref, reason: "slow" })));
+    expect(b.last("unsaid"), "only the sender is told").toBeUndefined();
+    room.handle(b.id, { t: "say", ref: 1, text: "my turn" });
+    expect(a.last("say")!.text, "one person's hurry is not another's").toBe("my turn");
+    await run(1050);
+    for (let ref = 8; ref <= 9; ref++) room.handle(a.id, { t: "say", ref, text: `message ${ref}` });
+    expect(heard()).toBe(5);
+    await run(20_000);
+    for (let ref = 10; ref <= 19; ref++) room.handle(a.id, { t: "say", ref, text: `message ${ref}` });
+    expect(heard(), "a long silence saves up no more than the usual few").toBe(9);
+  });
+
+  it("refuses messages that are too long, empty or not text, without spending the sender's turn", async () => {
+    const { room, a, b } = await pair();
+    const bad: unknown[] = ["x".repeat(121), "👋".repeat(121), "", " \u200b ", 5, null, undefined, { toString: () => "hi" }, ["hi"]];
+    for (const [ref, text] of bad.entries()) room.handle(a.id, { t: "say", ref, text } as ClientMessage);
+    for (const ref of ["1", null, NaN, undefined]) room.handle(a.id, { t: "say", ref, text: "hi" } as unknown as ClientMessage);
+    room.handle("nobody", { t: "say", ref: 1, text: "hi" });
+    expect(b.last("say")).toBeUndefined();
+    expect(a.box.filter((m) => m.t === "unsaid")).toEqual(bad.map((_, ref) => ({ t: "unsaid", ref, reason: "unfit" })));
+    room.handle(a.id, { t: "say", ref: 50, text: "👋".repeat(120) });
+    expect(b.last("say")!.text).toBe("👋".repeat(120));
   });
 
   it("counts down together, and stops for everyone if somebody leaves", async () => {

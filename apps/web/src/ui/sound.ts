@@ -58,6 +58,7 @@ export const sound = {
     muted = v;
   },
   pop: () => note(520, 0, 0.09, 0.7, "sine", 1.5),
+  chat: () => { note(620, 0, 0.09, 0.32); note(830, 0.07, 0.14, 0.26); },
   tap: () => note(380, 0, 0.06, 0.5, "triangle", 0.8),
   place: () => { note(300, 0, 0.1, 0.8, "sine", 0.6); note(780, 0.05, 0.12, 0.35); },
   nope: () => { note(240, 0, 0.1, 0.5, "triangle", 0.85); note(190, 0.09, 0.14, 0.5, "triangle", 0.85); },
