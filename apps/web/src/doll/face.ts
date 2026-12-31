@@ -5,11 +5,11 @@ export type Expression =
   | "love" | "beam" | "shock" | "blush" | "sad" | "gloomy" | "angry" | "sleepy" | "think" | "sing" | "starry";
 
 /** How far the upper lid comes down over an open eye, at its inner and outer corner. */
-const LIDS: Partial<Record<Expression, readonly [number, number]>> = { half: [0.55, 0.55], angry: [0.52, 0.1], sad: [0.06, 0.36], gloomy: [0.4, 0.56], blush: [0.3, 0.42] };
+const LIDS: Partial<Record<Expression, readonly [number, number]>> = { half: [0.55, 0.55], angry: [0.52, 0.1], sad: [0.06, 0.36], gloomy: [0.4, 0.56], blush: [0.02, 0.24] };
 /** How far each brow is lifted at its inner and outer end. Fringes hide much of them, so lids and mouths tell the same story. */
 const BROWS: Partial<Record<Expression, readonly [number, number]>> = {
   surprise: [0.022, 0.0154], shock: [0.034, 0.026], happy: [0.012, 0.0084], laugh: [0.012, 0.0084], love: [0.012, 0.0084], sing: [0.014, 0.008], beam: [0.018, 0.012], starry: [0.02, 0.012],
-  angry: [-0.024, 0.006], sad: [0.012, -0.012], gloomy: [0.006, -0.014], blush: [0.01, -0.006], sleepy: [0.004, -0.004],
+  angry: [-0.024, 0.006], sad: [0.012, -0.012], gloomy: [0.006, -0.014], blush: [0.02, -0.004], sleepy: [0.004, -0.004],
 };
 /** Eyes squeezed shut in a smile, or resting shut. */
 const SMILING: readonly Expression[] = ["happy", "laugh", "love"];
@@ -252,9 +252,9 @@ export function faceTexture(eyes: number, mouth: number, blush: string, line: st
   else if (expression === "sad") {
     // A wail: the smile turned over.
     g.save();
-    g.translate(0, my * 2 + 0.028 * u);
+    g.translate(0, my * 2 + 0.031 * u);
     g.scale(1, -1);
-    open(0.031, 0.036);
+    open(0.034, 0.042);
     g.restore();
     // Two streams, from the eyes to the chin.
     for (const s of [-1, 1]) {
@@ -288,7 +288,7 @@ export function faceTexture(eyes: number, mouth: number, blush: string, line: st
       g.stroke();
     }
   } else if (expression === "gloomy") curve([-0.026, 0.014], [0, -0.012], [0.026, 0.014]);
-  else if (shy) curve([-0.024, 0.002], [-0.018, -0.009], [-0.008, 0.001], [0, 0.01], [0.008, 0.001], [0.018, -0.009], [0.024, 0.002]);
+  else if (shy) curve([-0.027, -0.006], [-0.02, 0.013], [-0.009, 0.003], [0, -0.008], [0.009, 0.003], [0.02, 0.013], [0.027, -0.006]);
   else if (expression === "think") curve([-0.006, 0.004], [0.01, -0.006], [0.03, 0]);
   else if (expression === "shock" || expression === "sing" || expression === "sleepy") {
     const [w, h] = expression === "shock" ? [0.021, 0.03] : expression === "sing" ? [0.024, 0.027] : [0.0115, 0.0105];

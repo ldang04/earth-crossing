@@ -28,7 +28,7 @@ const CHIN: Reach = [-2.01, 0, -0.4, -0.02];
 const CHEST: Reach = [-1.14, -1.07, -0.09, -0.86];
 const FISTS: Reach = [-1.46, -0.91, 0.03, -0.83];
 const ACROSS: Reach = [-1.12, 0, -0.65, 0];
-const UP: Reach = [-2.9, 0, 0.22, 0];
+const UP: Reach = [-0.25, 0, 2.62, -0.12];
 
 function arm(w: Pose, side: "L" | "R", [x, y, z, bend]: Reach, k: number) {
   const m = side === "L" ? 1 : -1;
@@ -191,7 +191,7 @@ export const GESTURES: Record<Emote, (w: Pose, e: number, k: number, side: numbe
   },
   idea(w, e, k) {
     // Half a second of wondering makes the answer land.
-    const on = ramp(e, 0.4, 0.5);
+    const on = ramp(e, 0.38, 0.58);
     arm(w, "R", CHIN, k * (1 - on));
     arm(w, "R", UP, k * on);
     arm(w, "L", [0.2, 0, 0.7, -1.3], k * on);

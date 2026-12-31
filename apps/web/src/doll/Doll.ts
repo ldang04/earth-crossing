@@ -94,9 +94,11 @@ export class Doll {
   private speed = 0;
   private fidgetAt = 4;
   private fidget = { kind: 0, t: 99 };
-  /** `until` is when it is over, `still` leaves out the moving about, and `stood` is set once the doll has stopped walking in it. */
-  private emote: { kind: Emote; t: number; side: number; keep: boolean; until: number; still: boolean; stood: boolean; x: number; z: number } | null = null;
+  /** `until` is when it is over, `still` leaves out the moving about, `over` means it took over from another, and `stood` is set once the doll has stopped walking in it. */
+  private emote: { kind: Emote; t: number; side: number; keep: boolean; until: number; still: boolean; over: boolean; stood: boolean; x: number; z: number } | null = null;
   private props: EmoteProps;
+  /** 1 as one gesture takes over from another, then quickly 0: arms cross from pose to pose instead of snapping. */
+  private handover = 0;
   private yawRate = 0;
   private lastYaw = 0;
   private hairSwing = { x: 0, v: 0, z: 0, w: 0 };
@@ -220,7 +222,9 @@ export class Doll {
     // A friend on a newer version may know gestures that we do not.
     if (!TIMING[kind]) return;
     const { x, z } = this.root.position;
-    this.emote = { kind, t: 0, side: Math.random() < 0.5 ? -1 : 1, keep, until: TIMING[kind].seconds, still: calm(), stood: false, x, z };
+    const over = Boolean(this.emote);
+    this.handover = over ? 1 : 0;
+    this.emote = { kind, t: 0, side: Math.random() < 0.5 ? -1 : 1, keep, until: TIMING[kind].seconds, still: calm(), over, stood: false, x, z };
   }
   /** Let a held gesture finish. */
   relax() {
@@ -361,11 +365,11 @@ export class Doll {
       }
       if (m.keep) m.t = Math.min(m.t, m.still ? peak + 0.7 : peak);
       const going = Math.min(1, Math.max(0, (m.until - m.t) / 0.22));
-      const k = Math.min(1, m.t / 0.18) * going;
+      const k = (m.over ? 1 : Math.min(1, m.t / 0.18)) * going;
       // With reduced motion it eases straight into the pose a photo would show, and stays there.
       const e = m.still ? peak : m.t;
       want = GESTURES[m.kind](w, e, k, m.side);
-      this.props.update(m.kind, e, m.still ? k : going, dt);
+      this.props.update(m.kind, e, m.still ? Math.min(1, m.t / 0.18) * going : going, dt);
       if (m.t >= m.until) this.emote = null;
     } else this.props.update(null, 0, 0, dt);
 
@@ -380,12 +384,15 @@ export class Doll {
 
     // Ease everything, so poses melt into each other.
     const p = this.pose;
-    const quick = 0.045;
-    const soft = 0.12;
+    const slow = 1 + this.handover * 3;
+    this.handover *= Math.exp(-dt / 0.09);
+    const quick = 0.045 * slow;
+    const soft = 0.12 * slow;
+    const limb = 0.07 * slow;
     for (const key of ["hipY", "hipZ", "legL", "legR", "kneeL", "kneeR", "twist"] as const) p[key] = damp(p[key], w[key], quick, dt);
     for (const key of ["lean", "roll", "headX", "headY", "headZ"] as const) p[key] = damp(p[key], w[key], soft, dt);
-    for (const key of ["elbowL", "elbowR"] as const) p[key] = damp(p[key], w[key], 0.07, dt);
-    for (const key of ["armL", "armR"] as const) p[key] = p[key].map((v, i) => damp(v, w[key][i], 0.07, dt));
+    for (const key of ["elbowL", "elbowR"] as const) p[key] = damp(p[key], w[key], limb, dt);
+    for (const key of ["armL", "armR"] as const) p[key] = p[key].map((v, i) => damp(v, w[key][i], limb, dt));
 
     const J = this.joints;
     J.hips.position.y = 0.352 + p.hipY;
