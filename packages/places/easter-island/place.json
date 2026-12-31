@@ -1,0 +1,26 @@
+{
+  "id": "easter-island",
+  "label": "Easter Island",
+  "site": "Ahu Tongariki, Rapa Nui",
+  "countryCode": "CL",
+  "aliases": ["Rapa Nui", "Isla de Pascua", "Ahu Tongariki", "Moai"],
+  "family": "ensemble",
+  "status": "ready",
+  "builtBy": {"name": "Linh", "github": "ldang04"},
+  "story": "",
+  "locator": {"lat": -27.12577, "lon": -109.27699, "reference": "https://mapcarta.com/W221696391"},
+  "arrival": {"lat": -27.1254302, "lon": -109.2774085, "yawDeg": 120.8, "pitchDeg": 2, "fovDeg": 47, "eyeHeightM": 1.6},
+  "thumbnailFocus": [50, 48],
+  "shotBrief": "Approach from the landward viewing area. Frame the full group on arrival and crop to three distinct profiles for the button.",
+  "recognitionChecks": ["Fifteen standing moai on the shared ahu", "Individual heights, brows and silhouettes", "Coastal horizon behind the row"],
+  "made": "15 separately varied sculpted moai on a stone platform and ramp",
+  "sources": [{"what": "Platform position", "from": "OpenStreetMap", "licence": "ODbL"}, {"what": "Published size range", "from": "Published figures", "licence": "facts only"}],
+  "simplifications": "each moai's height is chosen within the published range, not measured one by one.",
+  "shots": {
+    "row": {"eye": [-4, 3, 62], "look": [0, 5.5, 0], "fov": 38},
+    "faces": {"eye": [31, 2.6, 21], "look": [35, 6, 0], "fov": 40, "size": [900, 900]},
+    "above": {"eye": [-70, 42, 85], "look": [0, 2, 0], "fov": 45},
+    "thumb": {"eye": [27, 2.8, 19], "look": [20.5, 5, 0], "fov": 38, "size": [512, 512]}
+  },
+  "walks": [{"say": "stays off the platform and its ramp", "from": [-5, 45], "to": [-5, -10], "z": [3, 30]}]
+}

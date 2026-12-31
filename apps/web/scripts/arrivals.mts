@@ -1,11 +1,12 @@
 // Usage, from apps/web: ../server/node_modules/.bin/tsx scripts/arrivals.mts <outDir> [destinationId…]
-// Opens each built destination from its launcher picture, as a player would. Checks that the walker lands on the authored
-// spot, that a friend joining by code gets the same landmark and the same view, and that the walks below end where they should.
-import { mkdirSync } from "node:fs";
+// Opens each built destination as a player would: from its launcher picture if it is featured, by searching its name if not.
+// Checks that the walker lands on the authored spot, that a friend joining by code gets the same landmark and the same view,
+// and that the walks in its place.json end where they should.
+import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium, type Page } from "@playwright/test";
-import { DESTINATIONS, createOrigin, project } from "@somewhere/shared";
-import { recordsNear } from "@somewhere/scenes";
+import { CATALOG, DESTINATIONS, createOrigin, project } from "@somewhere/shared";
+import { recordOf } from "@somewhere/scenes";
 
 const [out, ...only] = process.argv.slice(2);
 const root = fileURLToPath(new URL("../../..", import.meta.url)).replace(/\/$/, "");
@@ -14,40 +15,7 @@ mkdirSync(out, { recursive: true });
 
 /** Straight walks in a record's own metres. `z` and `y` say where the walker may finish: height above the arrival, and depth. */
 type Walk = { say: string; from: [number, number]; to: [number, number]; y?: [number, number]; z?: [number, number]; x?: [number, number] };
-const WALKS: Record<string, Walk[]> = {
-  columbia: [
-    { say: "climbs past the statue to the portico", from: [-6, 17], to: [-6, -21.5], y: [6.5, 7.3], z: [-23, -20] },
-    { say: "is stopped by the pedestal", from: [0, 9], to: [0, -4], z: [3.6, 4.8] },
-  ],
-  "easter-island": [{ say: "stays off the platform and its ramp", from: [-5, 45], to: [-5, -10], z: [3, 30] }],
-  pisa: [{ say: "is stopped by the railing round the tower", from: [-40, 24], to: [0, 0], x: [-14, -8] }],
-  "eiffel-tower": [
-    { say: "walks through under the tower", from: [0, 96], to: [0, -72], z: [-73, -71] },
-    { say: "is stopped by a foot", from: [49, 92], to: [49, 0], z: [61, 64] },
-  ],
-  "taj-mahal": [
-    { say: "climbs the steps to the marble platform", from: [19, 49.4], to: [0, 49.4], y: [5.4, 6.2], x: [-1, 1] },
-    { say: "is kept out of the reflecting pool", from: [5, 120], to: [-8, 120], x: [2.6, 4.5] },
-    { say: "is stopped by the tomb", from: [0, 47], to: [0, 0], z: [28, 32] },
-  ],
-  "moscow-kremlin": [
-    { say: "is stopped by the closed gate", from: [0, 60], to: [0, 0], z: [16.9, 18.5] },
-    { say: "is stopped by the fortress wall", from: [40, 60], to: [40, -30], z: [-2.5, 0] },
-    { say: "is stopped by the cathedral", from: [-20, 45], to: [-80, 70], x: [-69.2, -54] },
-    { say: "walks up the square past the tomb", from: [20, 80], to: [220, 80], x: [219, 221], y: [2.5, 5] },
-  ],
-  colosseum: [
-    { say: "walks in through the west gate to the rail above the arena", from: [0, 120], to: [0, 20], z: [38, 41], x: [-3, 3] },
-    { say: "is stopped by the outer wall", from: [-100, 30], to: [-40, 10], x: [-80, -74] },
-    { say: "walks through the Arch of Constantine", from: [82, 113.6], to: [101, 113.6], x: [100, 102] },
-  ],
-  "grand-canyon": [
-    { say: "is held by the rail to the north", from: [-12, 3], to: [-8, -90], y: [-3, 3] },
-    { say: "is held by the rail to the east", from: [-12, 3], to: [90, -30], y: [-3, 3] },
-    { say: "is held by the rail to the northwest", from: [-12, 3], to: [-40, -90], y: [-3, 3] },
-    { say: "goes over the edge past the end of the rail", from: [-46, 10], to: [-46.5, -90], y: [-200, -20] },
-  ],
-};
+const walksOf = (id: string) => (JSON.parse(readFileSync(new URL(`../../../packages/places/${id}/place.json`, import.meta.url), "utf8")) as { walks: Walk[] }).walks;
 
 const browser = await chromium.launch({ channel: "chromium", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
 const problems: string[] = [];
@@ -73,10 +41,12 @@ const where = (page: Page) => page.evaluate(() => {
 for (const d of DESTINATIONS) {
   if (!d.arrival || (only.length && !only.includes(d.id))) continue;
   console.log(d.id);
-  const record = recordsNear(d.locator.lat, d.locator.lon)[0];
+  const record = recordOf(d.id)!;
   const a = await open();
   await a.goto(site);
-  const picture = a.getByRole("button", { name: d.label });
+  const featured = CATALOG.launcher.places.includes(d.id);
+  if (!featured) await a.getByRole("combobox").fill(d.label);
+  const picture = featured ? a.getByRole("button", { name: d.label }) : a.locator(".matches button.pc-curated", { hasText: d.label });
   await picture.first().waitFor({ timeout: 8000 });
   const t0 = Date.now();
   await picture.first().click();
@@ -107,7 +77,7 @@ for (const d of DESTINATIONS) {
   const t = (record.turnDeg * Math.PI) / 180;
   const world = ([x, z]: [number, number]) => [at.x + x * Math.cos(t) - z * Math.sin(t), at.z + x * Math.sin(t) + z * Math.cos(t)];
   const local = (x: number, z: number) => [(x - at.x) * Math.cos(t) + (z - at.z) * Math.sin(t), -(x - at.x) * Math.sin(t) + (z - at.z) * Math.cos(t)];
-  for (const w of WALKS[d.id] ?? []) {
+  for (const w of walksOf(d.id)) {
     const end = await a.evaluate(async ({ from, to, root }) => {
       const g = (window as any).__game;
       // The page's own bundle of the shared movement code, the same file the game and the server run.

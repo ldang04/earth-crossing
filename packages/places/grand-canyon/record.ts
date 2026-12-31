@@ -1,4 +1,4 @@
-import type { LandmarkRecord, Landscape, Skin, XZ } from "../types.ts";
+import { type LandmarkRecord, type Landscape, type Skin, type XZ } from "../kit.ts";
 
 // Frame: x is east, z is south. The overlook follows the paths and steps mapped at Mather Point; everything below the
 // rim is the real elevation model, coloured by the canyon's own formations.
@@ -14,7 +14,7 @@ const rail = EDGE.map(([x, z]) => {
   return [x + ((cx - x) / l) * 1.1, z + ((cz - z) / l) * 1.1] as XZ;
 });
 
-export const mather: LandmarkRecord = {
+export const record: LandmarkRecord = {
   id: "mather-point",
   version: 2,
   family: "landscape",
@@ -52,7 +52,7 @@ export const mather: LandmarkRecord = {
 };
 
 /** The Grand Canyon from Marble Canyon to the Grand Wash Cliffs, by the usual elevations of its formations near the village. */
-export const grandCanyon: Landscape = {
+export const landscape: Landscape = {
   bounds: { south: 35.75, north: 36.85, west: -113.9, east: -111.6 },
   strata: [
     { to: 1130, color: "#655A54" }, // Vishnu schist

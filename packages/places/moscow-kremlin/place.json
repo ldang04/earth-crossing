@@ -1,0 +1,39 @@
+{
+  "id": "moscow-kremlin",
+  "label": "Kremlin",
+  "site": "Spasskaya Tower, Moscow Kremlin",
+  "countryCode": "RU",
+  "aliases": ["Moscow Kremlin", "Spasskaya Tower", "Московский Кремль"],
+  "family": "complex",
+  "status": "ready",
+  "builtBy": {"name": "Linh", "github": "ldang04"},
+  "story": "",
+  "locator": {"lat": 55.75262, "lon": 37.62154, "reference": "https://mapcarta.com/N2203001685"},
+  "arrival": {"lat": 55.7532029, "lon": 37.6220502, "yawDeg": 208.3, "pitchDeg": 14, "fovDeg": 52, "eyeHeightM": 1.7},
+  "thumbnailFocus": [50, 43],
+  "shotBrief": "Stand on the Red Square side. Frame the clock tower with the adjoining wall visible on both sides.",
+  "recognitionChecks": ["Red crenellated wall", "Clock face with a steep tiered spire", "Gate arch seen from the square"],
+  "made": "Spasskaya Tower with clock, belfry and star; the eastern wall with its towers; St Basil's with nine patterned domes; mausoleum, stands and stone square",
+  "sources": [
+    {"what": "Plans and part heights", "from": "OpenStreetMap", "licence": "ODbL"},
+    {"what": "Published heights of the tower, star and clock", "from": "Published figures", "licence": "facts only"},
+    {"what": "Written descriptions of the dome colours", "from": "Published figures", "licence": "facts only"}
+  ],
+  "simplifications": "small ornament on the towers and cathedral is invented in the right style, and several tower and storey heights are estimates. Sources disagree on some dome colours. The icon over the gate is a simple figure, the mausoleum has no lettering, and the monument to Minin and Pozharsky is not built. The gate and all interiors are closed. An orange block mapped by the wall is left out as probably temporary. Buildings inside the Kremlin are the ordinary generated ones. The square and the foot of the wall are levelled.",
+  "shots": {
+    "square": {"eye": [22, 2.4, 92], "look": [-2, 27, 0], "fov": 52, "home": [22, 0, 88]},
+    "clock": {"eye": [10, 24, 44], "look": [0, 40, 0], "fov": 44, "size": [900, 900]},
+    "gate": {"eye": [9, 2.2, 38], "look": [0, 11, 12], "fov": 60},
+    "wall": {"eye": [96, 6, 84], "look": [150, 13, 14], "fov": 60, "home": [101, 0, 77]},
+    "basil": {"eye": [-34, 2.4, 22], "look": [-79, 25, 69], "fov": 62, "home": [-36, 0, 24], "size": [900, 900]},
+    "domes": {"eye": [-48, 34, 38], "look": [-79, 31, 69], "fov": 42, "size": [900, 900]},
+    "above": {"eye": [70, 80, 150], "look": [-10, 10, 10], "fov": 55},
+    "thumb": {"eye": [27, 4, 82], "look": [1, 35.5, 0], "fov": 47, "home": [27, 0, 78], "size": [512, 512]}
+  },
+  "walks": [
+    {"say": "is stopped by the closed gate", "from": [0, 60], "to": [0, 0], "z": [16.9, 18.5]},
+    {"say": "is stopped by the fortress wall", "from": [40, 60], "to": [40, -30], "z": [-2.5, 0]},
+    {"say": "is stopped by the cathedral", "from": [-20, 45], "to": [-80, 70], "x": [-69.2, -54]},
+    {"say": "walks up the square past the tomb", "from": [20, 80], "to": [220, 80], "x": [219, 221], "y": [2.5, 5]}
+  ]
+}

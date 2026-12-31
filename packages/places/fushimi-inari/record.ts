@@ -1,5 +1,4 @@
-import { smooth } from "../parts.ts";
-import type { LandmarkRecord, XYZ, XZ } from "../types.ts";
+import { smooth, type LandmarkRecord, type XYZ, type XZ } from "../kit.ts";
 
 // Frame: x is east, z is south, y = 0 where the walk divides. The approach and both tunnels follow the lines mapped in
 // OpenStreetMap, whose surveyors also counted the gates: 382 in one tunnel, 396 and three great ones in the other.
@@ -30,7 +29,7 @@ const large = { colors: RED, dark: DARK, plaque: false };
 /** One gate standing across a walk that heads along `d`. */
 const lone = ([x, y, z]: XYZ, d: XZ): XYZ[] => [[x - d[0], y, z - d[1]], [x + d[0], y, z + d[1]]];
 
-export const inari: LandmarkRecord = {
+export const record: LandmarkRecord = {
   id: "senbon-torii",
   version: 1,
   family: "route",
@@ -72,5 +71,5 @@ export const inari: LandmarkRecord = {
     { shape: "gates", line: lone([-190.7, -24.8, -6.3], [0.57, 0.82]), count: 1, half: 2.45, h: 5, r: 0.23, foot: 0.8, over: 0.9, seed: 5, colors: RED, dark: DARK, plaque: true },
     { shape: "gates", line: lone([-67.8, -18.2, -67], [0, 1]), count: 1, half: 2.1, h: 4.4, r: 0.2, foot: 0.7, over: 0.75, seed: 6, colors: RED, dark: DARK, plaque: true },
   ],
-  credits: ["© OpenStreetMap contributors (walks, gate counts, gate positions)", "Gates modelled for Planet Crossing; the writing on them is invented, not real donors' names"],
+  credits: ["© OpenStreetMap contributors (walks, gate counts, gate positions)", "Gates modelled for Earth Crossing; the writing on them is invented, not real donors' names"],
 };

@@ -1,18 +1,19 @@
-// Usage, from apps/web: ../server/node_modules/.bin/tsx scripts/scene.mts <recordId> <outDir> [shotName…]
-// Photographs an authored landmark from cameras given in its own frame (scripts/fixtures/shots.json). It opens the place
+// Usage, from apps/web: ../server/node_modules/.bin/tsx scripts/scene.mts <placeId> <outDir> [shotName…]
+// Photographs an authored landmark from cameras given in its own frame ("shots" in its place.json). It opens the place
 // by plain coordinates, never through the launcher, so it also proves a record is found by where it is.
-// NIGHT=1 takes the same pictures by starlight and leaves the thumbnails alone.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// NIGHT=1 takes the same pictures by starlight and leaves the thumbnail alone. By day, the shot called "thumb" also becomes the place's thumb.webp.
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 import { createOrigin, project } from "@somewhere/shared";
-import { RECORDS } from "@somewhere/scenes";
+import { recordOf } from "@somewhere/scenes";
 
-type Shot = { eye: number[]; look: number[]; fov: number; size?: [number, number]; home?: number[]; thumbnail?: string };
+type Shot = { eye: number[]; look: number[]; fov: number; size?: [number, number]; home?: number[] };
 const [id, out, ...only] = process.argv.slice(2);
 const site = process.env.SITE ?? "http://localhost:5173/";
-const record = RECORDS.find((r) => r.id === id);
-if (!record) throw new Error(`no record called ${id}: ${RECORDS.map((r) => r.id).join(", ")}`);
-const shots = (JSON.parse(readFileSync(new URL("./fixtures/shots.json", import.meta.url), "utf8")) as Record<string, Record<string, Shot>>)[id];
+const record = recordOf(id);
+if (!record) throw new Error(`no place called ${id} in packages/places. If you just added it, run pnpm places.`);
+const folder = new URL(`../../../packages/places/${id}/`, import.meta.url);
+const shots = (JSON.parse(readFileSync(new URL("place.json", folder), "utf8")) as { shots: Record<string, Shot> }).shots;
 mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({ channel: "chromium", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
@@ -66,7 +67,7 @@ for (const [name, shot] of Object.entries(shots)) {
   }, { eye: world(shot.eye), look: world(shot.look), fov: shot.fov, home: world(shot.home ?? [0, 0, 0]) });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}/${name}.png` });
-  if (shot.thumbnail && !night) {
+  if (name === "thumb" && !night) {
     const png = (await page.screenshot()).toString("base64");
     const webp = await page.evaluate(async (data) => {
       const img = new Image();
@@ -77,7 +78,8 @@ for (const [name, shot] of Object.entries(shots)) {
       canvas.getContext("2d")!.drawImage(img, 0, 0, 512, 512);
       return canvas.toDataURL("image/webp", 0.88).split(",")[1];
     }, png);
-    writeFileSync(new URL(`../public/destinations/${shot.thumbnail}.webp`, import.meta.url), Buffer.from(webp, "base64"));
+    writeFileSync(new URL("thumb.webp", folder), Buffer.from(webp, "base64"));
+    copyFileSync(new URL("thumb.webp", folder), new URL(`../public/destinations/${id}.webp`, import.meta.url));
   }
   console.log("shot", name);
 }

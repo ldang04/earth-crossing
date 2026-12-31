@@ -1,4 +1,4 @@
-import type { ArcadeStorey, LandmarkRecord, Part, Skin, XZ } from "../types.ts";
+import { type ArcadeStorey, type LandmarkRecord, type Part, type Skin, type XZ } from "../kit.ts";
 
 // Frame: x is east, z is south, the anchor is the tower's own centre. Storey heights and every plan come from
 // OpenStreetMap; the lean is the 3.97 degrees left after the 2001 stabilisation, toward the south.
@@ -77,7 +77,7 @@ const baptistery: Part[] = [
 
 const ringOf = (r: number, n: number): XZ[] => Array.from({ length: n + 1 }, (_, i) => [Math.cos((i / n) * Math.PI * 2) * r, Math.sin((i / n) * Math.PI * 2) * r] as XZ);
 
-export const pisa: LandmarkRecord = {
+export const record: LandmarkRecord = {
   id: "campo-dei-miracoli",
   version: 1,
   family: "single",
@@ -104,5 +104,5 @@ export const pisa: LandmarkRecord = {
     ...cathedral,
     ...baptistery,
   ],
-  credits: ["© OpenStreetMap contributors (plans, storey heights)", "Modelled for Planet Crossing"],
+  credits: ["© OpenStreetMap contributors (plans, storey heights)", "Modelled for Earth Crossing"],
 };

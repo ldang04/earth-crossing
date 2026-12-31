@@ -18,7 +18,7 @@ SELECT ?s ?type ?ra ?de ?v ?b WHERE {
 /** Supernovae, planets, galaxies and clusters. */
 const NOT_STARS = new Set(["Q207436", "Q3937", "Q582000", "Q3504248", "Q3901935", "Q121750", "Q30014", "Q190397", "Q190438", "Q71962386", "Q11387"]);
 
-const res = await fetch("https://qlever.dev/api/wikidata", { method: "POST", headers: { accept: "text/csv", "content-type": "application/x-www-form-urlencoded", "user-agent": "planet-crossing-build/1.0" }, body: new URLSearchParams({ query: QUERY }) });
+const res = await fetch("https://qlever.dev/api/wikidata", { method: "POST", headers: { accept: "text/csv", "content-type": "application/x-www-form-urlencoded", "user-agent": "earth-crossing-build/1.0" }, body: new URLSearchParams({ query: QUERY }) });
 if (!res.ok) throw new Error(`the star list did not come: ${res.status}`);
 type Star = { ra: number; de: number; v: number; b: number };
 const found = new Map<string, Star>();

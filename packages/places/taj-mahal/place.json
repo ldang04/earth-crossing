@@ -1,0 +1,36 @@
+{
+  "id": "taj-mahal",
+  "label": "Taj Mahal",
+  "site": "Taj Mahal, Agra",
+  "countryCode": "IN",
+  "aliases": ["ताज महल"],
+  "family": "complex",
+  "status": "ready",
+  "builtBy": {"name": "Linh", "github": "ldang04"},
+  "story": "",
+  "locator": {"lat": 27.175, "lon": 78.04194, "reference": "https://www.wikidata.org/wiki/Q9141"},
+  "arrival": {"lat": 27.173298, "lon": 78.0421438, "yawDeg": 358.6, "pitchDeg": 6, "fovDeg": 44, "eyeHeightM": 1.7},
+  "thumbnailFocus": [50, 47],
+  "shotBrief": "Stand on a garden path beside the reflecting pool, facing the mausoleum.",
+  "recognitionChecks": ["White central dome and recessed arch", "Four distinct minarets", "Garden axis and reflecting pool"],
+  "made": "Mausoleum with recessed arches, onion domes, minarets, platform, mosque and its twin, gate, garden and mirroring pools",
+  "sources": [
+    {"what": "Plans and part heights", "from": "OpenStreetMap", "licence": "ODbL"},
+    {"what": "Published height, 73 m", "from": "Published figures", "licence": "facts only"}
+  ],
+  "simplifications": "set out on one straight axis, because the map draws the garden about 10 m off the mausoleum's centre line. The inlay is plain bands, without flowers or calligraphy. Pool and path widths, planting, and the heights of the mosque, gate and corner towers are estimates. The interior is closed. The site is levelled, because the elevation data includes the building itself.",
+  "shots": {
+    "axis": {"eye": [0.6, 2.4, 192], "look": [0, 24, 0], "fov": 44, "home": [1, 0, 186]},
+    "front": {"eye": [-26, 3.2, 96], "look": [0, 30, 0], "fov": 58},
+    "terrace": {"eye": [44, 8.4, 43], "look": [-6, 26, 10], "fov": 60},
+    "mosque": {"eye": [-88, 3, 44], "look": [-139, 14, 0], "fov": 56, "home": [-86, 0, 46]},
+    "gate": {"eye": [10, 3, 300], "look": [0, 13, 371], "fov": 52, "home": [12, 0, 296]},
+    "above": {"eye": [150, 110, 330], "look": [0, 8, 90], "fov": 52},
+    "thumb": {"eye": [0.4, 3.4, 158], "look": [0, 27, 0], "fov": 40, "home": [0, 0, 150], "size": [512, 512]}
+  },
+  "walks": [
+    {"say": "climbs the steps to the marble platform", "from": [19, 49.4], "to": [0, 49.4], "y": [5.4, 6.2], "x": [-1, 1]},
+    {"say": "is kept out of the reflecting pool", "from": [5, 120], "to": [-8, 120], "x": [2.6, 4.5]},
+    {"say": "is stopped by the tomb", "from": [0, 47], "to": [0, 0], "z": [28, 32]}
+  ]
+}

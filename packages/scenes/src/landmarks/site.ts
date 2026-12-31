@@ -1,7 +1,7 @@
 import { hash32, project, ringBounds, type BuildingCollider, type WorldOrigin, type chunkBounds } from "@somewhere/shared";
 import { KIND, hexToRgb, type PlacementAccum, type SurfaceAccum } from "../surface.ts";
 import { centreOf, inside, meshOf, solidsOf } from "./parts.ts";
-import { LANDSCAPES, RECORDS } from "./records/index.ts";
+import { LANDSCAPES, RECORDS } from "./records.ts";
 import type { LandmarkRecord, Landscape, XZ, Zone } from "./types.ts";
 
 type Bounds = ReturnType<typeof chunkBounds>;

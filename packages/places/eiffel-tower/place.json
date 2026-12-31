@@ -1,0 +1,33 @@
+{
+  "id": "eiffel-tower",
+  "label": "Eiffel Tower",
+  "site": "Eiffel Tower, Paris",
+  "countryCode": "FR",
+  "aliases": ["Tour Eiffel"],
+  "family": "open-structure",
+  "status": "ready",
+  "builtBy": {"name": "Linh", "github": "ldang04"},
+  "story": "",
+  "locator": {"lat": 48.85826, "lon": 2.2945, "reference": "https://mapcarta.com/24855630"},
+  "arrival": {"lat": 48.8555904, "lon": 2.2987399, "yawDeg": 314.7, "pitchDeg": 13, "fovDeg": 52, "eyeHeightM": 1.6},
+  "thumbnailFocus": [50, 48],
+  "shotBrief": "Approach from the Champ de Mars side. Keep the tip, first deck and arch in the thumbnail.",
+  "recognitionChecks": ["Four splayed supports", "Air beneath the first platform", "Tapered lattice silhouette and antenna"],
+  "made": "Open ironwork on four splayed legs, arches, three galleries, mast; masonry feet",
+  "sources": [
+    {"what": "Feet, first platform outline and lawns", "from": "OpenStreetMap", "licence": "ODbL"},
+    {"what": "Published heights", "from": "Published figures", "licence": "facts only"}
+  ],
+  "simplifications": "the lattice is simpler than the real one, with fewer and thicker bars. Lifts, stairs, the names on the frieze and the glass security wall are not built, and nobody can climb it. The curve between the platforms is estimated. Ground under the tower and along the lawns is levelled.",
+  "shots": {
+    "champ": {"eye": [8, 2.6, 372], "look": [0, 142, 0], "fov": 52},
+    "under": {"eye": [30, 2.2, 96], "look": [-4, 46, 0], "fov": 64},
+    "arch": {"eye": [0, 30, 150], "look": [0, 42, 0], "fov": 50},
+    "above": {"eye": [190, 150, 260], "look": [0, 90, 0], "fov": 52},
+    "thumb": {"eye": [120, 16, 372], "look": [0, 151, 0], "fov": 46, "home": [120, 0, 372], "size": [512, 512]}
+  },
+  "walks": [
+    {"say": "walks through under the tower", "from": [0, 96], "to": [0, -72], "z": [-73, -71]},
+    {"say": "is stopped by a foot", "from": [49, 92], "to": [49, 0], "z": [61, 64]}
+  ]
+}

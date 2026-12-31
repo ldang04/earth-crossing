@@ -1,7 +1,9 @@
 // The curated destination catalog. One copy, read by the launcher, the search, the server and the release check, so
-// nothing can drift. catalog.json is the source of truth; this module types it and answers common questions about it.
+// nothing can drift. Each place describes itself in packages/places/<id>/place.json, and catalog.json holds the brand and
+// the nine places the launcher pictures; this module types both and answers common questions about them.
 // The locator is an approximate landmark focus for finding the site. Nobody ever spawns at the locator: rooms open at
 // the separately authored arrival once a destination is ready.
+import { PLACES } from "../../../places/.generated/places.ts";
 import raw from "./catalog.json" with { type: "json" };
 
 /** The seven structural families a scene record can belong to. */
@@ -54,21 +56,20 @@ export type DestinationCatalog = {
     stage: [width: number, height: number];
     slots: LauncherSlot[];
     silhouettes: Record<string, Silhouette>;
-    /** Destination ids, one for each slot in turn. */
+    /** The featured destinations, one for each slot in turn. Every other place is found by searching or walking. */
     places: string[];
   };
-  destinations: Destination[];
 };
 
 export const CATALOG = raw as unknown as DestinationCatalog;
 export const BRAND = CATALOG.brand;
 export const SEARCH_PLACEHOLDER = CATALOG.searchPlaceholder;
-export const DESTINATIONS = CATALOG.destinations;
+export const DESTINATIONS = PLACES as Destination[];
 
 const byId = new Map(DESTINATIONS.map((d) => [d.id, d]));
 export const destinationById = (id: string): Destination | undefined => byId.get(id);
 
-/** The launcher's places, in the authored slot order. */
+/** The launcher's nine featured places, in the authored slot order. */
 export const launcherPlaces = (): Destination[] => CATALOG.launcher.places.map((id) => byId.get(id)!);
 
 /** The accessible name of a destination button, like "Visit Easter Island, Ahu Tongariki, Rapa Nui". */
@@ -82,5 +83,5 @@ export function matchDestinations(query: string): Destination[] {
   const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   const q = fold(query);
   if (q.length < 3 || /\d/.test(q)) return [];
-  return DESTINATIONS.filter((d) => [d.label, d.site, ...d.aliases].some((name) => { const n = fold(name); return n.includes(q) || q.includes(n); }));
+  return DESTINATIONS.filter((d) => [d.label, d.site, ...d.aliases].some((name) => { const n = fold(name); return n.includes(q) || q.includes(n); })).slice(0, 5);
 }

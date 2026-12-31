@@ -1,4 +1,4 @@
-import type { LandmarkRecord, Part, Skin, XZ } from "../types.ts";
+import { type LandmarkRecord, type Part, type Skin, type XZ } from "../kit.ts";
 
 // Frame: the tower's own square. The Champ de Mars runs away toward the viewer (+z), the river lies behind (-z).
 // Feet, platforms and lawns are where OpenStreetMap maps them; heights are the published ones.
@@ -20,7 +20,7 @@ const pavilions: Part[] = ([[0, 24.5, 13, 5], [24.5, 0, 5, 13], [-24.5, 0, 5, 13
   bands: [{ y: 62.7, h: 0.7, out: 0.6, skin: IRON }, { y: 57.7, h: 0.8, out: 0.15, skin: IRON }],
 }));
 
-export const eiffel: LandmarkRecord = {
+export const record: LandmarkRecord = {
   id: "tour-eiffel",
   version: 1,
   family: "open-structure",
@@ -56,5 +56,5 @@ export const eiffel: LandmarkRecord = {
     { shape: "turned", at: [0, 0], skin: IRON, sides: 16, profile: [[3.7, 287], [3.5, 289], [2.9, 291.2], [1.9, 293], [1.5, 293.6], [1.5, 296.6], [1.9, 296.8], [1.7, 297.4], [1.05, 298]] },
     { shape: "turned", at: [0, 0], skin: { color: "#9A8264", finish: "plain" }, sides: 10, profile: [[1.05, 298], [0.95, 306], [1.35, 306.1], [1.35, 307], [0.75, 307.2], [0.7, 316], [1, 316.1], [1, 316.8], [0.42, 317], [0.32, 326], [0.1, 330]] },
   ],
-  credits: ["© OpenStreetMap contributors (feet, platforms, lawns)", "Ironwork modelled for Planet Crossing from published dimensions"],
+  credits: ["© OpenStreetMap contributors (feet, platforms, lawns)", "Ironwork modelled for Earth Crossing from published dimensions"],
 };

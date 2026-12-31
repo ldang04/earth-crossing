@@ -10,3 +10,6 @@ test-results
 .vite
 .cache
 *.local.json
+
+packages/places/.generated
+apps/web/public/destinations

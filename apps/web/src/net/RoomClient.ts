@@ -1,4 +1,4 @@
-import { GENERATOR_VERSION } from "@somewhere/scenes";
+import { WORLD_VERSION } from "@somewhere/scenes";
 import type { ClientMessage, Destination, PhotoState, PlaceHit, PlayerInfo, Prop, RoomError, ServerMessage } from "@somewhere/shared";
 import type { Profile } from "../profile.ts";
 
@@ -33,7 +33,7 @@ export type RoomView = {
 export const ERRORS: Record<RoomError, string> = {
   missing: "That room isn’t open. Rooms fold up once everyone has gone home.",
   full: "That room is full. Four friends is the limit.",
-  version: "Planet Crossing has been updated since that room opened. Refresh, then try again.",
+  version: "Earth Crossing has been updated since that room opened. Refresh, then try again.",
   place: "That place didn’t make sense to the map. Try another nearby.",
   slow: "That was a lot of tries. Wait a moment, then try again.",
   server: "The map didn’t answer. Try again in a moment.",
@@ -100,7 +100,7 @@ export class RoomClient {
     this.ws = ws;
     ws.onopen = () => {
       const { name, avatar } = this.profile;
-      const gen = GENERATOR_VERSION;
+      const gen = WORLD_VERSION;
       if (this.seat) this.send({ t: "resume", ...this.seat, gen });
       else if (this.trip.kind === "host") this.send({ t: "host", name, avatar, gen, place: { lat: this.trip.place.lat, lon: this.trip.place.lon, label: this.trip.place.short }, ...(this.trip.destination ? { destination: this.trip.destination } : {}) });
       else this.send({ t: "join", code: this.trip.code, name, avatar, gen });
@@ -116,7 +116,7 @@ export class RoomClient {
     if (this.view.phase === "over") return;
     const now = performance.now();
     if (this.view.phase !== "lost") this.lostAt = now;
-    if (now - this.lostAt > (this.welcome ? PATIENCE : 8000)) return this.end(this.welcome ? "The connection didn’t come back. Your friends can still share the code." : "Couldn’t reach Planet Crossing. Check your connection and try again.");
+    if (now - this.lostAt > (this.welcome ? PATIENCE : 8000)) return this.end(this.welcome ? "The connection didn’t come back. Your friends can still share the code." : "Couldn’t reach Earth Crossing. Check your connection and try again.");
     this.set({ phase: "lost" });
     this.timer = window.setTimeout(() => this.start(), Math.min(3000, 400 + (now - this.lostAt) * 0.3));
   }
@@ -161,7 +161,7 @@ export class RoomClient {
         if (m.code === "missing" && this.seat && !this.welcome && this.trip.kind === "join" && !this.triedSeat) {
           this.triedSeat = true;
           this.seat = null;
-          this.send({ t: "join", code: this.trip.code, name: this.profile.name, avatar: this.profile.avatar, gen: GENERATOR_VERSION });
+          this.send({ t: "join", code: this.trip.code, name: this.profile.name, avatar: this.profile.avatar, gen: WORLD_VERSION });
           return;
         }
         return this.end(ERRORS[m.code] ?? ERRORS.server);

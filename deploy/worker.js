@@ -13,7 +13,7 @@ export default {
     if (pathname !== "/ws" && !pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
     const response = await fetch(request);
     // 502 is also the room server's own answer when a search fails, so only Cloudflare's page is replaced.
-    if (response.status >= 502 && !response.headers.get("content-type")?.includes("json")) return Response.json({ error: "Planet Crossing is asleep", results: [] }, { status: 503 });
+    if (response.status >= 502 && !response.headers.get("content-type")?.includes("json")) return Response.json({ error: "Earth Crossing is asleep", results: [] }, { status: 503 });
     return response;
   },
 };

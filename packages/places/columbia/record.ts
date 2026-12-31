@@ -1,5 +1,4 @@
-import type { SculptOp } from "../sculpt.ts";
-import type { LandmarkRecord, Skin, XZ } from "../types.ts";
+import { type LandmarkRecord, type SculptOp, type Skin, type XZ } from "../kit.ts";
 
 // Frame: x runs along the front of Low Library, -z climbs toward it, the anchor is the statue's own map point.
 // Flights, landings, lawns and the library's outline follow OpenStreetMap; risers are 15 cm by its step counts.
@@ -96,7 +95,7 @@ const mirror = (ps: Array<{ from: XZ; to: XZ }>) => ps.flatMap(({ from, to }) =>
 const GROUNDS: XZ[] = [[-55, -92], [55, -92], [55, 62], [-55, 62]];
 const window = { glass: "#3A4650", frame: TRIM };
 
-export const columbia: LandmarkRecord = {
+export const record: LandmarkRecord = {
   id: "low-library-steps",
   version: 2,
   family: "single",
@@ -164,5 +163,5 @@ export const columbia: LandmarkRecord = {
     { shape: "props", kind: "tree_round", at: [[29, TERRACE + 0.1, -13, 1.1], [36, TERRACE + 0.1, -22, 1.2], [-29, TERRACE + 0.1, -14, 1.15], [-36, TERRACE + 0.1, -22, 1.05]], color: "#7FA857", solid: 0.25 },
     { shape: "props", kind: "shrub", at: [[24, PLAZA + 0.1, 8.6, 1], [27, PLAZA + 0.1, 8.6, 1.1], [30, PLAZA + 0.1, 8.6, 1], [33, PLAZA + 0.1, 8.6, 1.1], [36, PLAZA + 0.1, 8.6, 1], [-24, PLAZA + 0.1, 8.6, 1.1], [-27, PLAZA + 0.1, 8.6, 1], [-30, PLAZA + 0.1, 8.6, 1.1], [-33, PLAZA + 0.1, 8.6, 1], [-36, PLAZA + 0.1, 8.6, 1.1]], color: "#6F9A4C" },
   ],
-  credits: ["© OpenStreetMap contributors (outline, steps, lawns)", "Figure modelled for Planet Crossing from its published height of 2.538 m"],
+  credits: ["© OpenStreetMap contributors (outline, steps, lawns)", "Figure modelled for Earth Crossing from its published height of 2.538 m"],
 };

@@ -1,6 +1,6 @@
 # Where each landmark comes from
 
-**Rule.** Everything is modelled for Planet Crossing from published dimensions and open map data. An outside model is used only where hand modelling would clearly look worse, and only after its licence is checked for commercial use and recorded in the scene's credits. No outside model is in the project today.
+**Rule.** Everything is modelled for Earth Crossing from published dimensions and open map data. An outside model is used only where hand modelling would clearly look worse, and only after its licence is checked for commercial use and recorded in the scene's credits. No outside model is in the project today.
 
 An outside model must be CC0, CC BY, or bought with redistribution rights inside an app. Not allowed: non-commercial or share-alike terms, Google 3D Tiles, photogrammetry without clear rights, and game assets.
 

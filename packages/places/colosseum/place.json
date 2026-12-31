@@ -1,0 +1,37 @@
+{
+  "id": "colosseum",
+  "label": "Colosseum",
+  "site": "Colosseum, Rome",
+  "countryCode": "IT",
+  "aliases": ["Colosseo", "Flavian Amphitheatre"],
+  "family": "open-structure",
+  "status": "ready",
+  "builtBy": {"name": "Linh", "github": "ldang04"},
+  "story": "",
+  "locator": {"lat": 41.89028, "lon": 12.49222, "reference": "https://www.wikidata.org/wiki/Q10285"},
+  "arrival": {"lat": 41.890738, "lon": 12.4905553, "yawDeg": 107.2, "pitchDeg": 9, "fovDeg": 54, "eyeHeightM": 1.7},
+  "thumbnailFocus": [50, 50],
+  "shotBrief": "Stand on the pedestrian approach where the change in surviving wall height is visible.",
+  "recognitionChecks": ["Elliptical arcade rings", "Stacked arch openings", "Distinct broken outer rim"],
+  "made": "Outer wall in four storeys where it still stands, both brick buttresses, the inner ring of arches, seating walls, open arena tunnels and part of the stage; the Arch of Constantine",
+  "sources": [
+    {"what": "Centre, bearing, surviving extent, arena and arch plan", "from": "OpenStreetMap", "licence": "ODbL"},
+    {"what": "Published size, heights and arch count", "from": "Published figures", "licence": "facts only"}
+  ],
+  "simplifications": "the size follows published figures (188 by 156 m), because the mapped outline is about 6 m wider and seems to be traced from a leaning aerial picture. The broken top of the inner wall, the seating walls and the tunnels under the arena are estimates in the right style, not a survey. Upper levels cannot be climbed, and visitors enter only by the two gates on the long axis. The Arch of Constantine has its openings, columns and statues but no carved reliefs or lettering. The square is levelled.",
+  "shots": {
+    "west": {"eye": [2, 3, 158], "look": [-8, 21, 40], "fov": 58, "home": [2, 0, 152]},
+    "break": {"eye": [-52, 8, 132], "look": [-34, 24, 70], "fov": 60, "home": [-50, 0, 126]},
+    "north": {"eye": [-104, 4, 36], "look": [-72, 25, 4], "fov": 74, "home": [-100, 0, 34]},
+    "south": {"eye": [128, 6, 40], "look": [60, 13, 0], "fov": 60, "home": [124, 0, 40]},
+    "inside": {"eye": [2, 3.4, -36], "look": [-14, 14, 20], "fov": 72, "home": [2, 0, -33]},
+    "arch": {"eye": [58, 3, 132], "look": [91, 11, 113], "fov": 50, "home": [61, 0, 130]},
+    "above": {"eye": [70, 105, 170], "look": [-4, 6, 0], "fov": 52},
+    "thumb": {"eye": [-46, 5, 118], "look": [-17, 23, 50], "fov": 78, "home": [-46, 0, 114], "size": [512, 512]}
+  },
+  "walks": [
+    {"say": "walks in through the west gate to the rail above the arena", "from": [0, 120], "to": [0, 20], "z": [38, 41], "x": [-3, 3]},
+    {"say": "is stopped by the outer wall", "from": [-100, 30], "to": [-40, 10], "x": [-80, -74]},
+    {"say": "walks through the Arch of Constantine", "from": [82, 113.6], "to": [101, 113.6], "x": [100, 102]}
+  ]
+}

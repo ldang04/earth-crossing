@@ -1,4 +1,4 @@
-import type { LandmarkRecord, Part, Skin, XZ } from "../types.ts";
+import { type LandmarkRecord, type Part, type Skin, type XZ } from "../kit.ts";
 
 // Frame: the mausoleum's own centre, the garden running away toward the viewer (+z), the river behind (-z).
 // The complex is exactly symmetrical, but the map draws its garden some 10 m off the mausoleum's axis. Sizes come from
@@ -189,7 +189,7 @@ const garden: Part[] = [
   ]),
 ];
 
-export const taj: LandmarkRecord = {
+export const record: LandmarkRecord = {
   id: "taj-mahal",
   version: 2,
   family: "complex",
@@ -225,5 +225,5 @@ export const taj: LandmarkRecord = {
     ...garden,
     ...gate,
   ],
-  credits: ["© OpenStreetMap contributors (plans and heights)", "Modelled for Planet Crossing from published dimensions"],
+  credits: ["© OpenStreetMap contributors (plans and heights)", "Modelled for Earth Crossing from published dimensions"],
 };

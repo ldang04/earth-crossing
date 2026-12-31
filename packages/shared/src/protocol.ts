@@ -22,9 +22,9 @@ export type Shot = { x: number; y: number; z: number; tx: number; ty: number; tz
 export type PhotoState = { id: string; by: string; shot: Shot; joined: string[]; countAt: number | null };
 
 export type ClientMessage =
-  | { t: "host"; name: string; avatar: AvatarSpec; place: { lat: number; lon: number; label: string }; destination?: string; gen: number }
-  | { t: "join"; code: string; name: string; avatar: AvatarSpec; gen: number }
-  | { t: "resume"; code: string; token: string; gen: number }
+  | { t: "host"; name: string; avatar: AvatarSpec; place: { lat: number; lon: number; label: string }; destination?: string; gen: string }
+  | { t: "join"; code: string; name: string; avatar: AvatarSpec; gen: string }
+  | { t: "resume"; code: string; token: string; gen: string }
   /** The place has loaded. A host proposes where to stand; a guest is put beside the host. */
   | { t: "ready"; x: number; z: number; yaw: number }
   /** Runs of identical ticks: [mx * 127, mz * 127, jog, count]. */

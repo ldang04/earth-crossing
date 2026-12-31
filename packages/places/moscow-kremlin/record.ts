@@ -1,4 +1,4 @@
-import type { LandmarkRecord, Part, Skin, XYZ, XZ } from "../types.ts";
+import { type LandmarkRecord, type Part, type Skin, type XYZ, type XZ } from "../kit.ts";
 
 // Frame: the middle of the gate tower, Red Square toward the viewer (+z), the fortress behind (-z). The wall runs right
 // to the Senate and St Nicholas towers and bends away left toward the river. Plans and storey heights come from
@@ -314,7 +314,7 @@ const SQUARE: XYZ[] = [[-52, BASE, 76], [-26, 0, 76], [50, 0, 76], [165, 3.4, 76
 const APRON: XYZ[] = [[-116, BASE, 62], [-52, BASE, 62]];
 const lifted = SQUARE.map(([x, y, z]) => [x, y + 0.04, z] as XYZ);
 
-export const kremlin: LandmarkRecord = {
+export const record: LandmarkRecord = {
   id: "moscow-kremlin-red-square",
   version: 1,
   family: "complex",
@@ -359,5 +359,5 @@ export const kremlin: LandmarkRecord = {
     ...cathedral, ...mausoleum, ...platform, ...stand(50, 90), ...stand(91, 131), ...stand(186, 226), ...stand(227, 267),
     spruces(44, 134, 11, 7.5), spruces(188, 298, 11, 7.5),
   ],
-  credits: ["© OpenStreetMap contributors (plans and heights)", "Modelled for Planet Crossing from published dimensions"],
+  credits: ["© OpenStreetMap contributors (plans and heights)", "Modelled for Earth Crossing from published dimensions"],
 };

@@ -16,7 +16,7 @@ const [file, out, site = "http://localhost:5173/"] = process.argv.slice(2);
 const views = JSON.parse(readFileSync(file, "utf8"));
 const aliases = join(dirname(file), "places.local.json");
 const places = existsSync(aliases) ? JSON.parse(readFileSync(aliases, "utf8")) : {};
-const generator = Number(/GENERATOR_VERSION = (\d+)/.exec(readFileSync(new URL("../../../packages/scenes/src/chunkBuild.ts", import.meta.url), "utf8"))?.[1]);
+const generator = Number(/GENERATOR_VERSION = (\d+)/.exec(readFileSync(new URL("../../../packages/scenes/src/version.ts", import.meta.url), "utf8"))?.[1]);
 mkdirSync(out, { recursive: true });
 const byPlace = new Map();
 for (const v of views) {

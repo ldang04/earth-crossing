@@ -1,9 +1,10 @@
 // What must hold for any authored landmark: it is found by where it stands, looks the same from every chunk and room,
 // leaves the rest of the world alone, and can be walked the way its builder meant.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CHUNK_SIZE, CollisionWorld, DESTINATIONS, FAMILIES, GROUND_SEGS, GROUND_STEP, chunkBounds, chunkCoord, createOrigin, project, quantizeInput, standing, stepMovement, unproject, type WorldOrigin } from "@somewhere/shared";
 import { meshOf, smooth, solidsOf } from "./parts.ts";
-import { RECORDS } from "./records/index.ts";
+import { RECORDS, recordOf } from "./records.ts";
 import { Placed, landscapeAt, lightAt, recordsNear, siteFor } from "./site.ts";
 import type { LandmarkRecord, XZ } from "./types.ts";
 
@@ -98,11 +99,13 @@ describe("authored landmarks", () => {
     }
   });
 
-  it("never share collider ids with each other", () => {
-    const owner = new Map<number, string>();
-    for (const r of RECORDS) for (const cx of [-1, 0]) for (const cz of [-1, 0]) for (const c of siteAt(originBy(r), cx, cz)!.solids().colliders) {
-      expect(owner.get(c.id) ?? r.id).toBe(r.id);
-      owner.set(c.id, r.id);
+  it("never share collider ids with a neighbour", () => {
+    // Ids only have to differ where two places can be loaded together.
+    const ids = new Map(RECORDS.map((r) => [r, new Set([-1, 0].flatMap((cx) => [-1, 0].flatMap((cz) => siteAt(originBy(r), cx, cz)!.solids().colliders.map((c) => c.id))))]));
+    for (const a of RECORDS) for (const b of recordsNear(a.anchor.lat, a.anchor.lon)) {
+      const p = project(createOrigin(a.anchor.lat, a.anchor.lon, ""), b.anchor.lat, b.anchor.lon);
+      if (a === b || Math.hypot(p.x, p.z) > 5000) continue;
+      expect([...ids.get(a)!].filter((id) => ids.get(b)!.has(id)).length, `${a.id} and ${b.id}: give the newer record another id`).toBe(0);
     }
   });
 
@@ -119,7 +122,8 @@ describe("authored landmarks", () => {
 
   it("welcome every built destination at a clear spot inside the landmark, well off the locator", () => {
     for (const d of DESTINATIONS) {
-      const r = recordsNear(d.locator.lat, d.locator.lon)[0];
+      const r = recordOf(d.id)!;
+      expect(recordsNear(d.locator.lat, d.locator.lon), `${d.id}: the locator is by the landmark`).toContain(r);
       expect(!!d.arrival, `${d.id}: an arrival and a scene come together`).toBe(!!r);
       if (!d.arrival) { expect(d.status).toBe("planned"); continue; }
       expect(d.family).toBe(r.family);
@@ -130,6 +134,28 @@ describe("authored landmarks", () => {
       expect(flatWorld(origin, r).blocked(0, 0, 0.42), `${d.id}: room to stand`).toBeFalsy();
     }
   });
+});
+
+/** The walks every place lists for itself. `x`, `y` and `z` say where the walker may finish, `y` counted from the arrival. */
+type Walk = { say: string; from: XZ; to: XZ; x?: XZ; y?: XZ; z?: XZ; terrain?: boolean };
+describe("the walks each place asks for", () => {
+  for (const d of DESTINATIONS) {
+    const { walks } = JSON.parse(readFileSync(new URL(`../../../places/${d.id}/place.json`, import.meta.url), "utf8")) as { walks: Walk[] };
+    // Walks marked `terrain` depend on the real hills, so only scripts/arrivals.mts can judge them.
+    for (const q of walks.filter((v) => !v.terrain)) it(`${d.id}: ${q.say}`, () => {
+      const r = recordOf(d.id)!;
+      const origin = originBy(r, 430, -520);
+      const w = flatWorld(origin, r);
+      const p = new Placed(r, origin);
+      const start = project(origin, d.arrival!.lat, d.arrival!.lon);
+      const end = walk(w, p, q.from, q.to, 9000);
+      const at = { x: end.x, z: end.z, y: end.y - w.height(start.x, start.z) };
+      for (const k of ["x", "y", "z"] as const) if (q[k]) {
+        expect(at[k], `${k} where it ends`).toBeGreaterThanOrEqual(q[k][0]);
+        expect(at[k], `${k} where it ends`).toBeLessThanOrEqual(q[k][1]);
+      }
+    });
+  }
 });
 
 describe("walking a landmark", () => {

@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 3,
-  "brand": "Planet Crossing",
+  "schemaVersion": 4,
+  "brand": "Earth Crossing",
   "searchPlaceholder": "Where do you want to go?",
   "launcher": {
     "places": [
@@ -42,7 +42,7 @@
         "x": 78,
         "y": 352,
         "scale": 0.9,
-        "tiltDeg": -2.0
+        "tiltDeg": -2
       },
       {
         "key": "right",
@@ -63,7 +63,7 @@
         "x": 272,
         "y": 744,
         "scale": 0.9,
-        "tiltDeg": -1.0
+        "tiltDeg": -1
       },
       {
         "key": "bottom-3",
@@ -84,47 +84,166 @@
       "fushimi-inari": {
         "w": 176,
         "h": 153,
-        "lobes": [[4, 97], [27, 86], [52, 98], [80, 88], [112, 99], [140, 90], [172, 100], [205, 84], [236, 97], [268, 88], [304, 99], [334, 87]]
+        "lobes": [
+          [4, 97],
+          [27, 86],
+          [52, 98],
+          [80, 88],
+          [112, 99],
+          [140, 90],
+          [172, 100],
+          [205, 84],
+          [236, 97],
+          [268, 88],
+          [304, 99],
+          [334, 87]
+        ]
       },
       "eiffel-tower": {
         "w": 179,
         "h": 165,
-        "lobes": [[10, 98], [36, 88], [60, 95], [92, 87], [124, 100], [152, 86], [184, 95], [212, 84], [238, 90], [272, 100], [306, 86], [334, 96], [350, 90]]
+        "lobes": [
+          [10, 98],
+          [36, 88],
+          [60, 95],
+          [92, 87],
+          [124, 100],
+          [152, 86],
+          [184, 95],
+          [212, 84],
+          [238, 90],
+          [272, 100],
+          [306, 86],
+          [334, 96],
+          [350, 90]
+        ]
       },
       "taj-mahal": {
         "w": 182,
         "h": 148,
-        "lobes": [[0, 100], [30, 88], [58, 97], [96, 89], [130, 98], [158, 88], [186, 98], [216, 82], [252, 99], [290, 87], [318, 96], [342, 86]]
+        "lobes": [
+          [0, 100],
+          [30, 88],
+          [58, 97],
+          [96, 89],
+          [130, 98],
+          [158, 88],
+          [186, 98],
+          [216, 82],
+          [252, 99],
+          [290, 87],
+          [318, 96],
+          [342, 86]
+        ]
       },
       "pisa": {
         "w": 135,
         "h": 149,
-        "lobes": [[14, 95], [44, 87], [74, 99], [106, 90], [134, 97], [166, 85], [196, 96], [228, 86], [262, 100], [298, 88], [328, 94], [350, 87]]
+        "lobes": [
+          [14, 95],
+          [44, 87],
+          [74, 99],
+          [106, 90],
+          [134, 97],
+          [166, 85],
+          [196, 96],
+          [228, 86],
+          [262, 100],
+          [298, 88],
+          [328, 94],
+          [350, 87]
+        ]
       },
       "easter-island": {
         "w": 162,
         "h": 145,
-        "lobes": [[8, 99], [34, 89], [64, 100], [98, 86], [128, 95], [158, 84], [188, 98], [220, 82], [254, 92], [292, 100], [322, 88], [344, 95]]
+        "lobes": [
+          [8, 99],
+          [34, 89],
+          [64, 100],
+          [98, 86],
+          [128, 95],
+          [158, 84],
+          [188, 98],
+          [220, 82],
+          [254, 92],
+          [292, 100],
+          [322, 88],
+          [344, 95]
+        ]
       },
       "grand-canyon": {
         "w": 182,
         "h": 143,
-        "lobes": [[2, 98], [24, 86], [50, 96], [84, 86], [118, 100], [150, 89], [178, 98], [206, 84], [230, 97], [262, 85], [298, 96], [330, 85]]
+        "lobes": [
+          [2, 98],
+          [24, 86],
+          [50, 96],
+          [84, 86],
+          [118, 100],
+          [150, 89],
+          [178, 98],
+          [206, 84],
+          [230, 97],
+          [262, 85],
+          [298, 96],
+          [330, 85]
+        ]
       },
       "moscow-kremlin": {
         "w": 179,
         "h": 151,
-        "lobes": [[6, 99], [32, 90], [62, 97], [94, 88], [126, 98], [154, 91], [180, 99], [208, 80], [234, 86], [270, 100], [304, 83], [336, 90]]
+        "lobes": [
+          [6, 99],
+          [32, 90],
+          [62, 97],
+          [94, 88],
+          [126, 98],
+          [154, 91],
+          [180, 99],
+          [208, 80],
+          [234, 86],
+          [270, 100],
+          [304, 83],
+          [336, 90]
+        ]
       },
       "columbia": {
         "w": 181,
         "h": 150,
-        "lobes": [[12, 97], [40, 88], [70, 98], [104, 87], [138, 99], [166, 87], [192, 97], [218, 84], [246, 96], [280, 99], [310, 85], [336, 97], [354, 90]]
+        "lobes": [
+          [12, 97],
+          [40, 88],
+          [70, 98],
+          [104, 87],
+          [138, 99],
+          [166, 87],
+          [192, 97],
+          [218, 84],
+          [246, 96],
+          [280, 99],
+          [310, 85],
+          [336, 97],
+          [354, 90]
+        ]
       },
       "colosseum": {
         "w": 185,
         "h": 149,
-        "lobes": [[0, 97], [26, 87], [54, 99], [90, 90], [124, 97], [154, 86], [180, 100], [210, 86], [242, 98], [276, 87], [312, 100], [340, 86]]
+        "lobes": [
+          [0, 97],
+          [26, 87],
+          [54, 99],
+          [90, 90],
+          [124, 97],
+          [154, 86],
+          [180, 100],
+          [210, 86],
+          [242, 98],
+          [276, 87],
+          [312, 100],
+          [340, 86]
+        ]
       }
     }
   },
@@ -142,271 +261,5 @@
       "https://mapcarta.com/"
     ],
     "collectionReference": "https://world.new7wonders.com/wonders/"
-  },
-  "destinations": [
-    {
-      "id": "fushimi-inari",
-      "label": "Fushimi Inari",
-      "site": "Senbon Torii, Kyoto",
-      "countryCode": "JP",
-      "aliases": [
-        "Fushimi Inari Taisha",
-        "Senbon Torii",
-        "伏見稲荷大社"
-      ],
-      "family": "route",
-      "locator": {
-        "lat": 34.96698,
-        "lon": 135.77476,
-        "reference": "https://mapcarta.com/N6865347485"
-      },
-      "sceneKey": "landmarks/fushimi-inari",
-      "arrival": { "lat": 34.966994, "lon": 135.7747321, "yawDeg": 137, "pitchDeg": 3, "fovDeg": 42, "eyeHeightM": 1.7 },
-      "shotBrief": "Start on a path just before the first dense run. Frame the opening around a second gate.",
-      "recognitionChecks": [
-        "Vermilion crossbeams and paired posts",
-        "Clear walking corridor",
-        "Gates following the slope and bend"
-      ],
-      "thumbnail": {
-        "src": "/destinations/fushimi-inari.webp",
-        "objectPositionPct": [50, 46]
-      },
-      "status": "ready"
-    },
-    {
-      "id": "eiffel-tower",
-      "label": "Eiffel Tower",
-      "site": "Eiffel Tower, Paris",
-      "countryCode": "FR",
-      "aliases": [
-        "Tour Eiffel"
-      ],
-      "family": "open-structure",
-      "locator": {
-        "lat": 48.85826,
-        "lon": 2.2945,
-        "reference": "https://mapcarta.com/24855630"
-      },
-      "sceneKey": "landmarks/eiffel-tower",
-      "arrival": { "lat": 48.8555904, "lon": 2.2987399, "yawDeg": 314.7, "pitchDeg": 13, "fovDeg": 52, "eyeHeightM": 1.6 },
-      "shotBrief": "Approach from the Champ de Mars side. Keep the tip, first deck and arch in the thumbnail.",
-      "recognitionChecks": [
-        "Four splayed supports",
-        "Air beneath the first platform",
-        "Tapered lattice silhouette and antenna"
-      ],
-      "thumbnail": {
-        "src": "/destinations/eiffel-tower.webp",
-        "objectPositionPct": [50, 48]
-      },
-      "status": "ready"
-    },
-    {
-      "id": "taj-mahal",
-      "label": "Taj Mahal",
-      "site": "Taj Mahal, Agra",
-      "countryCode": "IN",
-      "aliases": [
-        "ताज महल"
-      ],
-      "family": "complex",
-      "locator": {
-        "lat": 27.175,
-        "lon": 78.04194,
-        "reference": "https://www.wikidata.org/wiki/Q9141"
-      },
-      "sceneKey": "landmarks/taj-mahal",
-      "arrival": { "lat": 27.173298, "lon": 78.0421438, "yawDeg": 358.6, "pitchDeg": 6, "fovDeg": 44, "eyeHeightM": 1.7 },
-      "shotBrief": "Stand on a garden path beside the reflecting pool, facing the mausoleum.",
-      "recognitionChecks": [
-        "White central dome and recessed arch",
-        "Four distinct minarets",
-        "Garden axis and reflecting pool"
-      ],
-      "thumbnail": {
-        "src": "/destinations/taj-mahal.webp",
-        "objectPositionPct": [50, 47]
-      },
-      "status": "ready"
-    },
-    {
-      "id": "pisa",
-      "label": "Tower of Pisa",
-      "site": "Leaning Tower of Pisa, Piazza dei Miracoli",
-      "countryCode": "IT",
-      "aliases": [
-        "Leaning Tower of Pisa",
-        "Torre pendente di Pisa"
-      ],
-      "family": "single",
-      "locator": {
-        "lat": 43.72301,
-        "lon": 10.39645,
-        "reference": "https://mapcarta.com/24884224"
-      },
-      "sceneKey": "landmarks/pisa",
-      "arrival": { "lat": 43.7227805, "lon": 10.3955045, "yawDeg": 75, "pitchDeg": 14, "fovDeg": 46, "eyeHeightM": 1.6 },
-      "shotBrief": "Choose a plaza angle perpendicular to the lean. Keep the horizon level and leave headroom on the leaning side.",
-      "recognitionChecks": [
-        "Inclined cylindrical shaft",
-        "Stacked open arcades",
-        "Separate upper belfry and grounded base"
-      ],
-      "thumbnail": {
-        "src": "/destinations/pisa.webp",
-        "objectPositionPct": [51, 46]
-      },
-      "status": "ready"
-    },
-    {
-      "id": "easter-island",
-      "label": "Easter Island",
-      "site": "Ahu Tongariki, Rapa Nui",
-      "countryCode": "CL",
-      "aliases": [
-        "Rapa Nui",
-        "Isla de Pascua",
-        "Ahu Tongariki",
-        "Moai"
-      ],
-      "family": "ensemble",
-      "locator": {
-        "lat": -27.12577,
-        "lon": -109.27699,
-        "reference": "https://mapcarta.com/W221696391"
-      },
-      "sceneKey": "landmarks/easter-island",
-      "arrival": { "lat": -27.1254302, "lon": -109.2774085, "yawDeg": 120.8, "pitchDeg": 2, "fovDeg": 47, "eyeHeightM": 1.6 },
-      "shotBrief": "Approach from the landward viewing area. Frame the full group on arrival and crop to three distinct profiles for the button.",
-      "recognitionChecks": [
-        "Fifteen standing moai on the shared ahu",
-        "Individual heights, brows and silhouettes",
-        "Coastal horizon behind the row"
-      ],
-      "thumbnail": {
-        "src": "/destinations/easter-island.webp",
-        "objectPositionPct": [50, 48]
-      },
-      "status": "ready"
-    },
-    {
-      "id": "grand-canyon",
-      "label": "Grand Canyon",
-      "site": "Mather Point, South Rim, Arizona",
-      "countryCode": "US",
-      "aliases": [
-        "Mather Point",
-        "Grand Canyon National Park"
-      ],
-      "family": "landscape",
-      "locator": {
-        "lat": 36.06132,
-        "lon": -112.10847,
-        "reference": "https://mapcarta.com/22953602"
-      },
-      "sceneKey": "landmarks/grand-canyon",
-      "arrival": { "lat": 36.0617559, "lon": -112.1077466, "yawDeg": 343, "pitchDeg": -12, "fovDeg": 54, "eyeHeightM": 3.2 },
-      "shotBrief": "Start on the inland approach to the overlook. Look out across the canyon with visible ground beneath the avatar.",
-      "recognitionChecks": [
-        "Walkable near rim and protected edge",
-        "Layered rock formations and deep negative space",
-        "Far ridges fading into atmospheric haze"
-      ],
-      "thumbnail": {
-        "src": "/destinations/grand-canyon.webp",
-        "objectPositionPct": [50, 12]
-      },
-      "status": "ready"
-    },
-    {
-      "id": "moscow-kremlin",
-      "label": "Kremlin",
-      "site": "Spasskaya Tower, Moscow Kremlin",
-      "countryCode": "RU",
-      "aliases": [
-        "Moscow Kremlin",
-        "Spasskaya Tower",
-        "Московский Кремль"
-      ],
-      "family": "complex",
-      "locator": {
-        "lat": 55.75262,
-        "lon": 37.62154,
-        "reference": "https://mapcarta.com/N2203001685"
-      },
-      "sceneKey": "landmarks/moscow-kremlin",
-      "arrival": { "lat": 55.7532029, "lon": 37.6220502, "yawDeg": 208.3, "pitchDeg": 14, "fovDeg": 52, "eyeHeightM": 1.7 },
-      "shotBrief": "Stand on the Red Square side. Frame the clock tower with the adjoining wall visible on both sides.",
-      "recognitionChecks": [
-        "Red crenellated wall",
-        "Clock face with a steep tiered spire",
-        "Gate arch seen from the square"
-      ],
-      "thumbnail": {
-        "src": "/destinations/moscow-kremlin.webp",
-        "objectPositionPct": [50, 43]
-      },
-      "status": "ready"
-    },
-    {
-      "id": "columbia",
-      "label": "Columbia University",
-      "site": "Alma Mater, Low Library steps, New York City",
-      "countryCode": "US",
-      "aliases": [
-        "Alma Mater Columbia",
-        "Low Steps",
-        "Columbia University NYC"
-      ],
-      "family": "single",
-      "locator": {
-        "lat": 40.80783,
-        "lon": -73.96213,
-        "reference": "https://mapcarta.com/N3835410688"
-      },
-      "sceneKey": "landmarks/columbia",
-      "arrival": { "lat": 40.8077101, "lon": -73.9622608, "yawDeg": 29, "pitchDeg": 8, "fovDeg": 42, "eyeHeightM": 1.6 },
-      "shotBrief": "Look up the steps toward the seated figure with the library behind. Crop close enough to read the pose.",
-      "recognitionChecks": [
-        "Seated bronze figure and outstretched arms",
-        "Pedestal separate from the figure",
-        "Walkable steps with library backdrop"
-      ],
-      "thumbnail": {
-        "src": "/destinations/columbia.webp",
-        "objectPositionPct": [50, 54]
-      },
-      "status": "ready"
-    },
-    {
-      "id": "colosseum",
-      "label": "Colosseum",
-      "site": "Colosseum, Rome",
-      "countryCode": "IT",
-      "aliases": [
-        "Colosseo",
-        "Flavian Amphitheatre"
-      ],
-      "family": "open-structure",
-      "locator": {
-        "lat": 41.89028,
-        "lon": 12.49222,
-        "reference": "https://www.wikidata.org/wiki/Q10285"
-      },
-      "sceneKey": "landmarks/colosseum",
-      "arrival": { "lat": 41.890738, "lon": 12.4905553, "yawDeg": 107.2, "pitchDeg": 9, "fovDeg": 54, "eyeHeightM": 1.7 },
-      "shotBrief": "Stand on the pedestrian approach where the change in surviving wall height is visible.",
-      "recognitionChecks": [
-        "Elliptical arcade rings",
-        "Stacked arch openings",
-        "Distinct broken outer rim"
-      ],
-      "thumbnail": {
-        "src": "/destinations/colosseum.webp",
-        "objectPositionPct": [50, 50]
-      },
-      "status": "ready"
-    }
-  ]
+  }
 }

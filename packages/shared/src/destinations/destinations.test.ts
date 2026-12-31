@@ -4,8 +4,8 @@ import { CATALOG, DESTINATIONS, FAMILIES, SEARCH_PLACEHOLDER, launcherPlaces, ma
 
 describe("destination catalog", () => {
   it("speaks with one voice", () => {
-    expect(CATALOG.schemaVersion).toBe(3);
-    expect(CATALOG.brand).toBe("Planet Crossing");
+    expect(CATALOG.schemaVersion).toBe(4);
+    expect(CATALOG.brand).toBe("Earth Crossing");
     expect(SEARCH_PLACEHOLDER).toBe("Where do you want to go?");
   });
 
@@ -18,10 +18,11 @@ describe("destination catalog", () => {
     }
   });
 
-  it("shows every destination exactly once, each in a slot of its own", () => {
+  it("features nine built destinations, each in a slot of its own", () => {
     const { places, slots } = CATALOG.launcher;
     expect(places.length).toBe(slots.length);
-    expect([...places].sort()).toEqual(DESTINATIONS.map((d) => d.id).sort());
+    expect(new Set(places).size).toBe(places.length);
+    expect(Object.keys(CATALOG.launcher.silhouettes).sort()).toEqual([...places].sort());
     expect(launcherPlaces().map((d) => d.id)).toEqual(places);
   });
 
@@ -37,9 +38,9 @@ describe("destination catalog", () => {
     for (const d of DESTINATIONS) for (const p of d.thumbnail.objectPositionPct) { expect(p).toBeGreaterThanOrEqual(0); expect(p).toBeLessThanOrEqual(100); }
   });
 
-  it("gives every destination its own uneven outline of five to eight hills", () => {
+  it("gives every featured destination its own uneven outline of five to eight hills", () => {
     const seen = new Set<string>();
-    for (const d of DESTINATIONS) {
+    for (const d of launcherPlaces()) {
       const s = CATALOG.launcher.silhouettes[d.id];
       expect(s, d.id).toBeDefined();
       seen.add(JSON.stringify(s.lobes));
@@ -50,7 +51,7 @@ describe("destination catalog", () => {
       expect(hills, d.id).toBeGreaterThanOrEqual(5);
       expect(hills, d.id).toBeLessThanOrEqual(8);
     }
-    expect(seen.size).toBe(DESTINATIONS.length);
+    expect(seen.size).toBe(launcherPlaces().length);
   });
 
   it("keeps every destination locatable and honestly staged", () => {

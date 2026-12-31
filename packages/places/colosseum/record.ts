@@ -1,5 +1,4 @@
-import { oval } from "../ovals.ts";
-import type { LandmarkRecord, OvalStorey, Part, Skin, XYZ, XZ } from "../types.ts";
+import { oval, type LandmarkRecord, type OvalStorey, type Part, type Skin, type XYZ, type XZ } from "../kit.ts";
 
 // Frame: the anchor is the middle of the arena. z runs along the long axis toward the west gate and the Forum, x toward the
 // Caelian hill, so the outer wall still stands on the -x side. Centre, bearing, the two ends of the surviving wall and the
@@ -148,7 +147,7 @@ const triumph: Part[] = [
   ]),
 ];
 
-export const colosseum: LandmarkRecord = {
+export const record: LandmarkRecord = {
   id: "colosseum-valley",
   version: 2,
   family: "open-structure",
@@ -171,5 +170,5 @@ export const colosseum: LandmarkRecord = {
     ...outerWall, ...secondWall, ...seating, ...gates, ...arena, ...triumph, ...footings,
     { shape: "terrace", from: [-40, 120], to: [-27, 136.5], y0: -1, y1: 1.5, side: TUFA, top: TUFA, walk: false, beds: [{ from: [-38.6, 121.4], to: [-28.4, 135] }] },
   ],
-  credits: ["© OpenStreetMap contributors (plan, bearing, surviving extent)", "Modelled for Planet Crossing from published dimensions"],
+  credits: ["© OpenStreetMap contributors (plan, bearing, surviving extent)", "Modelled for Earth Crossing from published dimensions"],
 };

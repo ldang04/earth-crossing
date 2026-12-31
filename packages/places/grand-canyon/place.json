@@ -1,0 +1,35 @@
+{
+  "id": "grand-canyon",
+  "label": "Grand Canyon",
+  "site": "Mather Point, South Rim, Arizona",
+  "countryCode": "US",
+  "aliases": ["Mather Point", "Grand Canyon National Park"],
+  "family": "landscape",
+  "status": "ready",
+  "builtBy": {"name": "Linh", "github": "ldang04"},
+  "story": "",
+  "locator": {"lat": 36.06132, "lon": -112.10847, "reference": "https://mapcarta.com/22953602"},
+  "arrival": {"lat": 36.0617559, "lon": -112.1077466, "yawDeg": 343, "pitchDeg": -12, "fovDeg": 54, "eyeHeightM": 3.2},
+  "thumbnailFocus": [50, 12],
+  "shotBrief": "Start on the inland approach to the overlook. Look out across the canyon with visible ground beneath the avatar.",
+  "recognitionChecks": ["Walkable near rim and protected edge", "Layered rock formations and deep negative space", "Far ridges fading into atmospheric haze"],
+  "made": "Real elevation in formation colours; modelled overlook and rail",
+  "sources": [
+    {"what": "USGS elevation via AWS Terrain Tiles", "from": "USGS 3DEP via AWS Terrain Tiles", "licence": "public domain"},
+    {"what": "Paths", "from": "OpenStreetMap", "licence": "ODbL"},
+    {"what": "Published stratigraphy", "from": "Published figures", "licence": "facts only"}
+  ],
+  "simplifications": "ground at the overlook is levelled by up to about 2.5 m, and rock colours are assigned by elevation.",
+  "shots": {
+    "view": {"eye": [-9, 2.3, 1], "look": [6, -5, -40], "fov": 52},
+    "point": {"eye": [36, 14, -44], "look": [-14, -6, 4], "fov": 48},
+    "above": {"eye": [-110, 95, 120], "look": [60, -120, -200], "fov": 50},
+    "thumb": {"eye": [34, 12, -20], "look": [-10, -44, -190], "fov": 46, "size": [512, 512]}
+  },
+  "walks": [
+    {"say": "is held by the rail to the north", "from": [-12, 3], "to": [-8, -90], "y": [-3, 3]},
+    {"say": "is held by the rail to the east", "from": [-12, 3], "to": [90, -30], "y": [-3, 3]},
+    {"say": "is held by the rail to the northwest", "from": [-12, 3], "to": [-40, -90], "y": [-3, 3]},
+    {"say": "goes over the edge past the end of the rail", "from": [-46, 10], "to": [-46.5, -90], "y": [-200, -20], "terrain": true}
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "id": "columbia",
+  "label": "Columbia University",
+  "site": "Alma Mater, Low Library steps, New York City",
+  "countryCode": "US",
+  "aliases": ["Alma Mater Columbia", "Low Steps", "Columbia University NYC"],
+  "family": "single",
+  "status": "ready",
+  "builtBy": {"name": "Linh", "github": "ldang04"},
+  "story": "",
+  "locator": {"lat": 40.80783, "lon": -73.96213, "reference": "https://mapcarta.com/N3835410688"},
+  "arrival": {"lat": 40.8077101, "lon": -73.9622608, "yawDeg": 29, "pitchDeg": 8, "fovDeg": 42, "eyeHeightM": 1.6},
+  "thumbnailFocus": [50, 54],
+  "shotBrief": "Look up the steps toward the seated figure with the library behind. Crop close enough to read the pose.",
+  "recognitionChecks": ["Seated bronze figure and outstretched arms", "Pedestal separate from the figure", "Walkable steps with library backdrop"],
+  "made": "Sculpted figure; modelled library, steps, fountains",
+  "sources": [
+    {"what": "Steps, lawns and library outline", "from": "OpenStreetMap", "licence": "ODbL"},
+    {"what": "Published statue height, 2.538 m", "from": "Published figures", "licence": "facts only"}
+  ],
+  "simplifications": "side terraces and upper storeys are simpler than the real library.",
+  "shots": {
+    "statue": {"eye": [-1.6, 5.4, 9.5], "look": [0, 5.75, 1.9], "fov": 32, "size": [900, 900]},
+    "steps": {"eye": [-4, 3.6, 25], "look": [0.6, 9.5, 0], "fov": 48},
+    "above": {"eye": [-60, 48, 78], "look": [0, 6, -20], "fov": 45},
+    "thumb": {"eye": [-2.6, 4.9, 12.5], "look": [0, 6.6, 0], "fov": 36, "size": [512, 512]}
+  },
+  "walks": [
+    {"say": "climbs past the statue to the portico", "from": [-6, 17], "to": [-6, -21.5], "y": [6.5, 7.3], "z": [-23, -20]},
+    {"say": "is stopped by the pedestal", "from": [0, 9], "to": [0, -4], "z": [3.6, 4.8]}
+  ]
+}

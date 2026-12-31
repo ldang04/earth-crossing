@@ -1,6 +1,4 @@
-import { Rng } from "@somewhere/shared";
-import type { SculptOp } from "../sculpt.ts";
-import type { LandmarkRecord, Part, Skin, XZ } from "../types.ts";
+import { Rng, type LandmarkRecord, type Part, type SculptOp, type Skin, type XZ } from "../kit.ts";
 
 // Frame: x runs along the platform, +z faces inland as the statues do, the ocean lies behind at -z. The platform's
 // centre, direction and 99 m length are the outline in OpenStreetMap. Statue heights are authored within the published
@@ -79,7 +77,7 @@ const footings: Part[] = HEIGHTS.map((_, i) => ({ shape: "prism", ring: [[-1.7, 
 
 const along = (z: number, wave: number): XZ[] => Array.from({ length: 25 }, (_, i) => [-49 + (i * 98) / 24, z + Math.sin(i * 1.7) * wave + Math.sin(i * 0.6) * wave] as XZ);
 
-export const tongariki: LandmarkRecord = {
+export const record: LandmarkRecord = {
   id: "ahu-tongariki",
   version: 1,
   family: "ensemble",
@@ -110,5 +108,5 @@ export const tongariki: LandmarkRecord = {
     { shape: "scatter", ring: [[-80, 18], [-26, 17], [-34, 30], [-80, 36]], y: 0, count: 26, size: [0.2, 0.95], skin: { color: "#7B7264", finish: "rock" }, seed: 72 },
     { shape: "scatter", ring: [[34, 17], [84, 17], [84, 38], [42, 30]], y: 0, count: 24, size: [0.2, 1], skin: { color: "#7B7264", finish: "rock" }, seed: 73 },
   ],
-  credits: ["© OpenStreetMap contributors (platform outline)", "Statues modelled for Planet Crossing"],
+  credits: ["© OpenStreetMap contributors (platform outline)", "Statues modelled for Earth Crossing"],
 };

@@ -1,4 +1,5 @@
-export { GENERATOR_VERSION, buildChunk, buildCollision, transferListFor } from "./chunkBuild.ts";
+export { GENERATOR_VERSION } from "./version.ts";
+export { buildChunk, buildCollision, transferListFor } from "./chunkBuild.ts";
 export { FAR_SEGS, FAR_SIZE, buildFarRelief, sampleElevation, sampleWorldHeight } from "./dem.ts";
 export { discoverTileTemplate, fetchTileFeatures, pinFootprints, pinTileTemplate, tilesForBounds } from "./tiles.ts";
 export { collectChunk } from "./context.ts";
@@ -7,7 +8,7 @@ export { ATTRIBUTES, BASES, trust, type BuildingRecord, type EvidenceTally, type
 export { usualHeight, type Neighbour } from "./records.ts";
 export { HEIGHT_RULE, alikeHeights, neighboursWin, type Alike, type HeightRule, type HeightSite, type LocalStreet } from "./neighbourhood.ts";
 export { landscapeAt, recordsNear, siteFor, lightAt } from "./landmarks/site.ts";
-export { RECORDS } from "./landmarks/records/index.ts";
+export { RECORDS, WORLD_VERSION, recordOf } from "./landmarks/records.ts";
 export type { LandmarkRecord, Landscape, Part } from "./landmarks/types.ts";
 export { regionFor } from "./region.ts";
 export { REGIONS } from "./region.ts";

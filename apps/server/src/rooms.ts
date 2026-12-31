@@ -1,6 +1,6 @@
 import type http from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
-import { GENERATOR_VERSION, discoverTileTemplate, sampleElevation } from "@somewhere/scenes";
+import { WORLD_VERSION, discoverTileTemplate, sampleElevation } from "@somewhere/scenes";
 import { cleanCode, createOrigin, destinationById, type Arrival, type ClientMessage, type RoomError, type ServerMessage } from "@somewhere/shared";
 import { buildOffThread } from "./collision.ts";
 import { closeWorld, openWorld } from "./footprints.ts";
@@ -23,7 +23,7 @@ function spotOf(m: { place?: { lat: number; lon: number; label: string }; destin
   const { lat, lon } = (dest ? dest.arrival ?? dest.locator : m.place) ?? {};
   if (typeof lat !== "number" || typeof lon !== "number" || !(Math.abs(lat) <= 85) || !(Math.abs(lon) <= 180)) return null;
   const label = String((dest ? dest.label : m.place?.label) ?? "").replace(/[\p{C}]/gu, "").trim().slice(0, 48);
-  return { lat, lon, label: label || "Planet Crossing", arrival: dest?.arrival ?? null };
+  return { lat, lon, label: label || "Earth Crossing", arrival: dest?.arrival ?? null };
 }
 
 /** A room that nobody can find yet: it still has to be put in `rooms`. */
@@ -75,7 +75,7 @@ function connect(ws: WebSocket, ip: string) {
 
   const enter = async (m: ClientMessage) => {
     if (m.t !== "host" && m.t !== "join" && m.t !== "resume") return;
-    if (m.gen !== GENERATOR_VERSION) return refuse("version");
+    if (m.gen !== WORLD_VERSION) return refuse("version");
     if (!mayTry(ip)) return refuse("slow");
     if (m.t === "host") {
       const spot = spotOf(m);

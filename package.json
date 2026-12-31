@@ -1,18 +1,26 @@
 {
-  "name": "somewhere",
+  "name": "earth-crossing",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.8.0",
   "pnpm": {
-    "onlyBuiltDependencies": ["esbuild"]
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter @somewhere/server --filter @somewhere/web dev",
-    "build": "pnpm --filter @somewhere/web build && pnpm --filter @somewhere/server build",
-    "online": "node deploy/online.mjs",
-    "release": "pnpm --filter @somewhere/web build && pnpm dlx wrangler@4.177.0 deploy --config deploy/wrangler.jsonc",
-    "test": "pnpm --filter @somewhere/shared test && pnpm --filter @somewhere/scenes test && pnpm --filter @somewhere/server test && pnpm --filter @somewhere/web test",
+    "postinstall": "node packages/places/places.mjs",
+    "places": "node packages/places/places.mjs",
+    "places:list": "node packages/places/places.mjs --list",
+    "check:places": "node scripts/check-places.mjs",
+    "dev": "pnpm places && pnpm --parallel --filter @somewhere/server --filter @somewhere/web dev",
+    "build": "pnpm places && pnpm --filter @somewhere/web build && pnpm --filter @somewhere/server build",
+    "online": "pnpm places && node deploy/online.mjs",
+    "release": "pnpm places && pnpm --filter @somewhere/web build && pnpm dlx wrangler@4.177.0 deploy --config deploy/wrangler.jsonc",
+    "party": "node scripts/party.mjs",
+    "test": "pnpm places && pnpm --filter @somewhere/shared test && pnpm --filter @somewhere/scenes test && pnpm --filter @somewhere/server test && pnpm --filter @somewhere/web test",
     "test:e2e": "pnpm --filter @somewhere/web test:e2e",
-    "lint": "pnpm -r lint"
-  }
+    "lint": "pnpm places && pnpm -r lint"
+  },
+  "license": "MIT"
 }

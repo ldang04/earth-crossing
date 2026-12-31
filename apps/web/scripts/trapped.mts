@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { deserialize, serialize } from "node:v8";
 import { CollisionWorld, DESTINATIONS, PLAYER_RADIUS, PRESETS, TICK, WALK_SPEED, createOrigin, project, stepMovement, type CollisionPayload, type Destination, type MoveState, type ServerMessage, type WorldOrigin } from "@somewhere/shared";
-import { GENERATOR_VERSION, buildCollision, pinFootprints, pinTileTemplate, recordsNear } from "@somewhere/scenes";
+import { WORLD_VERSION, buildCollision, pinFootprints, pinTileTemplate, recordOf } from "@somewhere/scenes";
 
 const only = process.argv.slice(2);
 const site = process.env.SITE ?? "http://localhost:5173/";
@@ -15,11 +15,11 @@ const cache = process.env.CACHE;
 type Place = { origin: WorldOrigin; chunks: CollisionPayload[] };
 
 async function load(d: Destination): Promise<Place> {
-  const file = cache && `${cache}/${d.id}-${GENERATOR_VERSION}.bin`;
+  const file = cache && `${cache}/${d.id}-${WORLD_VERSION}.bin`;
   if (file && existsSync(file)) return deserialize(readFileSync(file)) as Place;
   const ws = new WebSocket(`${site.replace(/^http/, "ws")}ws`);
   const welcome = await new Promise<Extract<ServerMessage, { t: "welcome" }>>((yes, no) => {
-    ws.onopen = () => ws.send(JSON.stringify({ t: "host", name: "Surveyor", avatar: PRESETS[0], gen: GENERATOR_VERSION, destination: d.id, place: { lat: 0, lon: 0, label: "" } }));
+    ws.onopen = () => ws.send(JSON.stringify({ t: "host", name: "Surveyor", avatar: PRESETS[0], gen: WORLD_VERSION, destination: d.id, place: { lat: 0, lon: 0, label: "" } }));
     ws.onmessage = (e) => { const m = JSON.parse(String(e.data)) as ServerMessage; if (m.t === "welcome") yes(m); if (m.t === "error") no(new Error(m.code)); };
     ws.onerror = () => no(new Error("no room server there"));
   });
@@ -151,7 +151,7 @@ for (const d of DESTINATIONS) {
   // Neighbouring lost cells are one trap.
   const left = new Set(lost);
   const traps: Array<{ area: number; x: number; z: number; low: number; top: number; from: number[] }> = [];
-  const record = recordsNear(d.locator.lat, d.locator.lon)[0];
+  const record = recordOf(d.id)!;
   const at = project(createOrigin(origin.lat, origin.lon, ""), record.anchor.lat, record.anchor.lon);
   const turn = (record.turnDeg * Math.PI) / 180;
   const local = (x: number, z: number) => [(x - at.x) * Math.cos(turn) + (z - at.z) * Math.sin(turn), -(x - at.x) * Math.sin(turn) + (z - at.z) * Math.cos(turn)].map((v) => +v.toFixed(1));

@@ -1,0 +1,28 @@
+{
+  "id": "fushimi-inari",
+  "label": "Fushimi Inari",
+  "site": "Senbon Torii, Kyoto",
+  "countryCode": "JP",
+  "aliases": ["Fushimi Inari Taisha", "Senbon Torii", "伏見稲荷大社"],
+  "family": "route",
+  "status": "ready",
+  "builtBy": {"name": "Linh", "github": "ldang04"},
+  "story": "",
+  "locator": {"lat": 34.96698, "lon": 135.77476, "reference": "https://mapcarta.com/N6865347485"},
+  "arrival": {"lat": 34.966994, "lon": 135.7747321, "yawDeg": 137, "pitchDeg": 3, "fovDeg": 42, "eyeHeightM": 1.7},
+  "thumbnailFocus": [50, 46],
+  "shotBrief": "Start on a path just before the first dense run. Frame the opening around a second gate.",
+  "recognitionChecks": ["Vermilion crossbeams and paired posts", "Clear walking corridor", "Gates following the slope and bend"],
+  "made": "778 small gates in two tunnels, 48 large ones on the approach, single gates elsewhere; paving, lanterns and woodland",
+  "sources": [{"what": "Paths, single gate positions and tunnel gate counts (396 and 382)", "from": "OpenStreetMap", "licence": "ODbL"}],
+  "simplifications": "the writing on the gates is invented, not real donors' names. Gate sizes, the number of large approach gates, the three great gates at the tunnel mouths and the stone lanterns are estimates. The two tunnels open side by side, though the map draws them from one point, and path heights are smoothed. The Romon tower gate and fox statues are not built.",
+  "shots": {
+    "mouths": {"eye": [17.5, 1.5, 36.8], "look": [27.5, 1.4, 46], "fov": 50},
+    "inside": {"eye": [36, 2, 51.4], "look": [43.5, 2, 58.6], "fov": 55},
+    "back": {"eye": [63.6, 1.9, 83.2], "look": [58.2, 1.9, 74.2], "fov": 55},
+    "approach": {"eye": [-20, -5.6, 21.4], "look": [-6, -2.6, 26], "fov": 55},
+    "above": {"eye": [5, 42, 115], "look": [42, 0, 62], "fov": 45},
+    "thumb": {"eye": [63.6, 1.75, 83.2], "look": [58.4, 1.8, 74.4], "fov": 58, "size": [512, 512]}
+  },
+  "walks": []
+}

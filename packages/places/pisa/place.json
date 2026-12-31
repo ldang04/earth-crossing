@@ -1,0 +1,29 @@
+{
+  "id": "pisa",
+  "label": "Tower of Pisa",
+  "site": "Leaning Tower of Pisa, Piazza dei Miracoli",
+  "countryCode": "IT",
+  "aliases": ["Leaning Tower of Pisa", "Torre pendente di Pisa"],
+  "family": "single",
+  "status": "ready",
+  "builtBy": {"name": "Linh", "github": "ldang04"},
+  "story": "",
+  "locator": {"lat": 43.72301, "lon": 10.39645, "reference": "https://mapcarta.com/24884224"},
+  "arrival": {"lat": 43.7227805, "lon": 10.3955045, "yawDeg": 75, "pitchDeg": 14, "fovDeg": 46, "eyeHeightM": 1.6},
+  "thumbnailFocus": [51, 46],
+  "shotBrief": "Choose a plaza angle perpendicular to the lean. Keep the horizon level and leave headroom on the leaning side.",
+  "recognitionChecks": ["Inclined cylindrical shaft", "Stacked open arcades", "Separate upper belfry and grounded base"],
+  "made": "Open arcades stacked and leaned as one piece; cathedral and baptistery",
+  "sources": [
+    {"what": "Outlines and storey heights", "from": "OpenStreetMap", "licence": "ODbL"},
+    {"what": "Published lean, 3.97°", "from": "Published figures", "licence": "facts only"}
+  ],
+  "simplifications": "the cathedral and baptistery keep their true position and main shape, with plainer decoration.",
+  "shots": {
+    "lean": {"eye": [-90, 4, 28], "look": [-12, 25, 2], "fov": 46},
+    "arcades": {"eye": [-20, 6, 26], "look": [0, 27, 0], "fov": 58, "size": [900, 900]},
+    "above": {"eye": [70, 75, 120], "look": [-60, 8, -10], "fov": 45},
+    "thumb": {"eye": [-52, 3, 58], "look": [1, 27.5, 0], "fov": 46, "size": [512, 512]}
+  },
+  "walks": [{"say": "is stopped by the railing round the tower", "from": [-40, 24], "to": [0, 0], "x": [-14, -8]}]
+}
