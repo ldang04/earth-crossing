@@ -7,6 +7,7 @@ export * from "./collisionWorld.ts";
 export * from "./movement.ts";
 export * from "./spawn.ts";
 export * from "./avatar.ts";
+export * from "./chat.ts";
 export * from "./props.ts";
 export * from "./protocol.ts";
 export * from "./destinations/destinations.ts";

@@ -3,12 +3,13 @@ import type http from "node:http";
 /** Allows short bursts, then a steady rate. */
 export class Bucket {
   private left: number;
-  private at = Date.now();
-  constructor(private size: number, private perSecond: number) {
+  private at: number;
+  constructor(private size: number, private perSecond: number, private clock: () => number = Date.now) {
     this.left = size;
+    this.at = clock();
   }
   take() {
-    const now = Date.now();
+    const now = this.clock();
     this.left = Math.min(this.size, this.left + ((now - this.at) / 1000) * this.perSecond);
     this.at = now;
     return this.left >= 1 && (this.left--, true);

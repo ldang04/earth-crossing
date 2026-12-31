@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
 import {
-  CODE_ALPHABET, CollisionWorld, EMOTE_KINDS, MAX_PLAYERS, PROP_KINDS, PROP_SPECS, TICK, chunkCoord, chunkKey, judge, sanitizeAvatar, sanitizeName, solidCircles, stepMovement, worldPose,
+  CHAT_MAX, CODE_ALPHABET, CollisionWorld, EMOTE_KINDS, MAX_PLAYERS, PROP_KINDS, PROP_SPECS, TICK, chatLength, chunkCoord, chunkKey, cleanChat, judge, sanitizeAvatar, sanitizeName, solidCircles, stepMovement, worldPose,
   type AvatarSpec, type Arrival, type ClientMessage, type EmoteKind, type MoveState, type PhotoState, type PlayerInfo, type Prop, type ServerMessage, type Shot, type WorldOrigin, type WorldPins,
 } from "@somewhere/shared";
 import type { BuildChunk } from "./collision.ts";
+import { Bucket } from "./limits.ts";
 
 /** A dropped player keeps their place for this long. */
 export const SEAT_MS = 60_000;
@@ -33,6 +34,8 @@ type Player = {
   budget: number;
   pose: EmoteKind | null;
   emoteAt: number;
+  /** A few messages at once, then about one a second. */
+  talk: Bucket;
 };
 
 const num = (v: unknown, limit = 1e6): v is number => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= limit;
@@ -91,7 +94,7 @@ export class Room {
   join(name: unknown, avatar: unknown, send: Send): string {
     const p: Player = {
       id: id(), token: id(18), name: sanitizeName(name), avatar: sanitizeAvatar(avatar), send, joinedAt: this.now(), leftAt: 0, here: false, proposal: null,
-      s: { x: 0, z: 0, vx: 0, vz: 0, yaw: 0 }, epoch: 0, queue: [], budget: 0, pose: null, emoteAt: 0,
+      s: { x: 0, z: 0, vx: 0, vz: 0, yaw: 0 }, epoch: 0, queue: [], budget: 0, pose: null, emoteAt: 0, talk: new Bucket(4, 1, this.now),
     };
     this.players.set(p.id, p);
     if (!this.host) this.host = p.id;
@@ -344,6 +347,16 @@ export class Room {
         p.emoteAt = now;
         this.all({ t: "point", id: p.id, x: m.x, y: m.y, z: m.z });
         return;
+      case "say": {
+        if (!num(m.ref, 2 ** 31)) return;
+        const text = cleanChat(m.text);
+        const wrong = !text || chatLength(text) > CHAT_MAX ? "unfit" : p.talk.take() ? null : "slow";
+        if (wrong) return p.send?.({ t: "unsaid", ref: m.ref, reason: wrong });
+        p.send?.({ t: "say", id: p.id, text, ref: m.ref });
+        // Whoever is still on the way in has not heard anything yet, and never will.
+        for (const q of this.players.values()) if (q !== p && q.here) q.send?.({ t: "say", id: p.id, text });
+        return;
+      }
       case "place": {
         if (!PROP_KINDS.includes(m.kind) || !num(m.x) || !num(m.z) || !num(m.yaw, 100) || !num(m.ref, 2 ** 31)) return;
         const old = m.id ? this.props.get(m.id) : undefined;
