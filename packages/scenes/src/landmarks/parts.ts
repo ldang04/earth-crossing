@@ -15,6 +15,8 @@ export type Solids = {
   decks: Array<{ from: XZ; to: XZ; half: number; y0: number; y1: number }>;
   /** Undersides of low roofs, laid out like decks. */
   covers: Array<{ from: XZ; to: XZ; half: number; y0: number; y1: number }>;
+  /** Grass laid on a raised level, laid out like decks. Nothing stands on it differently, it only sounds softer. */
+  beds?: Array<{ from: XZ; to: XZ; half: number; y0: number; y1: number }>;
 };
 const none = (): Solids => ({ rings: [], circles: [], decks: [], covers: [] });
 
@@ -214,8 +216,11 @@ export const MAKERS: { [K in Part["shape"]]: Maker<K> } = {
     },
     solids: (p) => {
       if (p.walk === false) return { ...none(), rings: [{ ring: rect(p.from, p.to), y1: p.y1, h: p.y1 - p.y0 }] };
-      const x = (p.from[0] + p.to[0]) / 2;
-      return { ...none(), decks: [{ from: [x, p.from[1]], to: [x, p.to[1]], half: Math.abs(p.to[0] - p.from[0]) / 2, y0: p.y1, y1: p.y1 }] };
+      const strip = ({ from, to }: { from: XZ; to: XZ }) => {
+        const x = (from[0] + to[0]) / 2;
+        return { from: [x, from[1]] as XZ, to: [x, to[1]] as XZ, half: Math.abs(to[0] - from[0]) / 2, y0: p.y1, y1: p.y1 };
+      };
+      return { ...none(), decks: [strip(p)], beds: p.beds?.map(strip) };
     },
   },
 

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { HAIR_COLORS, SKINS, type AvatarSpec } from "@somewhere/shared";
+import { HAIR_COLORS, JOG_SPEED, SKINS, WALK_SPEED, type AvatarSpec } from "@somewhere/shared";
 import { ATMOSPHERE, LAMPLIGHT, NOISE } from "../world/glsl.ts";
 import { uniforms as world } from "../world/materials.ts";
 import { calm } from "../world/Effects.ts";
@@ -113,6 +113,8 @@ export class Doll {
   falling = 0;
   /** How fast they were falling when they touched down in the last update. Whoever answers it sets it back to 0. */
   landed = 0;
+  /** Which foot came down in the last update, if one did. */
+  stepped: "left" | "right" | null = null;
   private air = { t: 0, speed: 0, k: 0 };
   private blob: THREE.Mesh;
 
@@ -256,6 +258,10 @@ export class Doll {
     this.time = time - at;
     for (let t = 0; t < at; t += 1 / 60) this.update(1 / 60, metresPerSecond, yaw);
   }
+  /** 0 at a walk and below, 1 at a full run. */
+  get hurry() {
+    return Math.max(0, Math.min(1, (this.speed * DOLL_SCALE - WALK_SPEED) / (JOG_SPEED - WALK_SPEED)));
+  }
   get playing() {
     return this.emote?.kind ?? null;
   }
@@ -288,12 +294,17 @@ export class Doll {
 
     // Feet cover ground at the speed of travel. Turning on the spot also shuffles them.
     const stride = 0.92 + jog * 0.42;
+    const before = this.phase;
     this.phase += ((s + Math.min(1.4, Math.abs(this.yawRate) * 0.12) * (1 - move)) / stride) * Math.PI * 2 * dt;
     const step = Math.max(move, Math.min(0.35, Math.abs(this.yawRate) * 0.05));
     const sin = Math.sin(this.phase);
     const cos = Math.cos(this.phase);
     const breathe = Math.sin(t * 1.9);
     const sway = Math.sin(t * 0.62);
+    // A foot is down when its leg is furthest forward: the left at a quarter turn, the right half a turn later.
+    const foot = Math.floor(this.phase / Math.PI - 0.5);
+    const down = foot !== Math.floor(before / Math.PI - 0.5) && s > 0.6 && this.falling === 0 && !this.still;
+    this.stepped = down ? (foot % 2 === 0 ? "left" : "right") : null;
     const amp = (0.62 + jog * 0.34) * step;
 
     const w: Pose = {

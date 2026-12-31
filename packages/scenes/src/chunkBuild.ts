@@ -28,6 +28,7 @@ function collisionOf(ctx: ChunkContext, circles: Float32Array): CollisionPayload
     circles: authored?.circles.length ? new Float32Array([...circles, ...authored.circles]) : circles,
     decks: new Float32Array(authored?.decks ?? []),
     covers: authored?.covers.length ? new Float32Array(authored.covers) : undefined,
+    beds: authored?.beds.length ? new Float32Array(authored.beds) : undefined,
     maxSlope: ctx.site?.landscape?.maxSlope ?? 0,
     doors: new Float32Array(doors),
     bridges: ctx.bridges,
@@ -103,6 +104,7 @@ export function transferListFor(p: ChunkPayload): Transferable[] {
   mesh(p.waterMesh);
   for (const a of [p.heights, p.groundNormals, p.groundTex, p.circles, p.decks, p.doors, p.bridges]) out.add(a.buffer);
   if (p.covers) out.add(p.covers.buffer);
+  if (p.beds) out.add(p.beds.buffer);
   if (p.waterHeights) out.add(p.waterHeights.buffer);
   for (const pl of Object.values(p.placements)) {
     out.add(pl.data.buffer);

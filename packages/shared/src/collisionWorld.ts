@@ -160,6 +160,19 @@ export class CollisionWorld {
     return best;
   }
 
+  /** Whether the raised level underfoot is planted with grass here. */
+  bedAt(x: number, z: number): boolean {
+    const b = this.chunks.get(chunkKey(chunkCoord(x), chunkCoord(z)))?.payload.beds;
+    if (!b) return false;
+    const deck = this.deckAt(x, z);
+    for (let i = 0; i < b.length; i += DECK) {
+      const y = over(b, i, x, z);
+      // A bed may lie buried under a higher level.
+      if (y !== null && deck !== null && Math.abs(deck - y) < 0.3) return true;
+    }
+    return false;
+  }
+
   /**
    * What a step to another spot is for feet at height `y`: walked, a way off an edge with air below, or refused. Nobody climbs
    * a ledge or a cliff, but anybody may leave one.

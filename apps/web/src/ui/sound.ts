@@ -50,6 +50,33 @@ function puff(at = 0, length = 0.2, freq = 900, gain = 0.6) {
   s.start(t);
 }
 
+let noise: AudioBuffer | null = null;
+/** A brush of noise that starts at once and dies away: the grain of whatever is under a shoe. */
+function scuff(length: number, freq: number, q: number, gain: number) {
+  if (!ctx || !out || muted || ctx.state !== "running") return;
+  if (!noise) {
+    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const t = ctx.currentTime;
+  const s = ctx.createBufferSource();
+  s.buffer = noise;
+  const f = ctx.createBiquadFilter();
+  f.type = "bandpass";
+  f.frequency.value = freq;
+  f.Q.value = q;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(gain, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.001, t + length);
+  s.connect(f).connect(g).connect(out);
+  s.start(t, Math.random() * 0.8, length + 0.02);
+}
+
+/** What a foot comes down on, as far as the ear can tell. */
+export type Footing = "stone" | "grass" | "sand";
+
 export const sound = {
   get muted() {
     return muted;
@@ -69,5 +96,13 @@ export const sound = {
   shutter: () => { puff(0, 0.05, 3200, 1.2); puff(0.07, 0.07, 2100, 1); },
   /** Feet landing from a height: a soft thump, fuller the faster it was. */
   land: (speed: number) => { const k = Math.min(1, speed / 16); note(120 - k * 30, 0, 0.14, 0.35 + k * 0.5, "sine", 0.55); puff(0, 0.12 + k * 0.1, 420, 0.3 + k * 0.5); },
+  /** One footfall. No two are quite alike, and at a run they are shorter and firmer, with a lilt from foot to foot. */
+  step: (on: Footing, hurry: number, foot: "left" | "right", loud = 1) => {
+    const v = loud * (0.85 + Math.random() * 0.3) * (1 + hurry * 0.3) * (foot === "left" ? 1 : 0.86 - hurry * 0.2);
+    const p = (0.93 + Math.random() * 0.14) * (1 + hurry * 0.1);
+    if (on === "grass") { scuff(0.1 - hurry * 0.035, 3000 * p, 0.6, 0.3 * v); scuff(0.06, 620 * p, 0.9, 0.5 * v); }
+    else if (on === "sand") scuff(0.12 - hurry * 0.045, 1200 * p, 0.6, 0.55 * v);
+    else { scuff(0.045, 1700 * p, 1.1, 0.36 * v); note(165 * p, 0, 0.06, 0.27 * v, "sine", 0.6); }
+  },
   blow: () => { puff(0, 0.5, 700, 0.8); [880, 1109, 1319, 1760].forEach((f, i) => note(f, 0.45 + i * 0.07, 0.3, 0.35, "triangle")); },
 };

@@ -82,7 +82,7 @@ const beside = (line: ReadonlyArray<readonly [number, number, number]>, x: numbe
 /** The ground lies this far under a graded walk, so coarse terrain never breaks through the paving. */
 const UNDER = 0.22;
 
-export type SiteSolids = { colliders: BuildingCollider[]; circles: number[]; decks: number[]; covers: number[] };
+export type SiteSolids = { colliders: BuildingCollider[]; circles: number[]; decks: number[]; covers: number[]; beds: number[] };
 
 /** Everything authored that reaches into one chunk. Null almost everywhere on Earth. */
 export class Site {
@@ -165,7 +165,7 @@ export class Site {
   /** Walls, posts and walkable levels. Every chunk a piece reaches into carries it, under one id, so nothing opens at a seam. */
   solids(): SiteSolids {
     const { minX, maxX, minZ, maxZ } = this.bounds;
-    const out: SiteSolids = { colliders: [], circles: [], decks: [], covers: [] };
+    const out: SiteSolids = { colliders: [], circles: [], decks: [], covers: [], beds: [] };
     for (const p of this.placed) {
       const base = FIRST_ID + (hash32(p.record.id.length, [...p.record.id].reduce((h, c) => hash32(h, c.charCodeAt(0)), 7)) % 4096) * 1024;
       let n = 0;
@@ -181,7 +181,7 @@ export class Site {
           const w = p.world(x, z);
           if (w[0] >= minX && w[0] < maxX && w[1] >= minZ && w[1] < maxZ) out.circles.push(w[0], w[1], r);
         }
-        for (const [into, strips] of [[out.decks, s.decks], [out.covers, s.covers]] as const) for (const d of strips) {
+        for (const [into, strips] of [[out.decks, s.decks], [out.covers, s.covers], [out.beds, s.beds ?? []]] as const) for (const d of strips) {
           const [a, b] = [p.world(...d.from), p.world(...d.to)];
           const reach = d.half + 1;
           if (Math.max(a[0], b[0]) + reach >= minX && Math.min(a[0], b[0]) - reach < maxX && Math.max(a[1], b[1]) + reach >= minZ && Math.min(a[1], b[1]) - reach < maxZ) into.push(...a, ...b, d.half, d.y0 + p.y, d.y1 + p.y);

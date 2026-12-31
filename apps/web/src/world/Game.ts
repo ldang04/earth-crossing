@@ -10,6 +10,7 @@ import { BLUR, develop, frameShare, scaleFov, tripod, type Postcard } from "../p
 import { Bubbles } from "../ui/Bubbles.ts";
 import { Markers, type Mark } from "../ui/Markers.ts";
 import { sound } from "../ui/sound.ts";
+import { footing } from "./footing.ts";
 import { CameraRig } from "./CameraRig.ts";
 import { Decor } from "./Decor.ts";
 import { Diorama } from "./Diorama.ts";
@@ -19,6 +20,9 @@ import { Remote } from "./Remote.ts";
 import { Veil } from "./Veil.ts";
 import { readMove } from "./input.ts";
 import { ChunkStreamer } from "./streaming.ts";
+
+/** Friends further off than this, in metres, walk without a sound. */
+const EARSHOT = 14;
 
 export type GameEvents = {
   onReady(info: { sparse: boolean; snapped: boolean }): void;
@@ -752,6 +756,7 @@ export class Game {
     this.doll.falling = -state.vy;
     this.doll.update(dt, speed, this.shownYaw);
     this.touchdown(this.doll, x, this.y, z, true);
+    this.footfall(this.doll, x, z, 1);
 
     let friend: Remote | null = null;
     let near = 4.5;
@@ -759,6 +764,7 @@ export class Game {
       r.update(dt, room.now(), streamer.collision);
       this.touchdown(r.doll, r.x, r.y, r.z, false);
       const d = Math.hypot(r.x - x, r.z - z);
+      if (r.loaded && d < EARSHOT) this.footfall(r.doll, r.x, r.z, 0.7 * (1 - d / EARSHOT) ** 2);
       if (r.loaded && d < near) {
         near = d;
         friend = r;
@@ -810,6 +816,9 @@ export class Game {
     if (!calm()) this.effects.dust(x, y, z, doll.landed);
     if (mine) sound.land(doll.landed);
     doll.landed = 0;
+  }
+  private footfall(doll: Doll, x: number, z: number, loud: number) {
+    if (doll.stepped && doll.root.visible) sound.step(footing(x, z, this.streamer), doll.hurry, doll.stepped, loud);
   }
   private aimPoint(fallback: THREE.Vector3) {
     const s = this.room.view.photo?.shot;

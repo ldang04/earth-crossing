@@ -81,6 +81,8 @@ export type CollisionPayload = {
   decks: Float32Array;
   /** Low roofs over a walk, laid out like decks: the height is their underside. A low camera stays beneath them. */
   covers?: Float32Array;
+  /** Grass on raised levels, laid out like decks. */
+  beds?: Float32Array;
   /** Ground steeper than this rise per metre is a cliff here. 0 where every slope is walkable. */
   maxSlope: number;
   /** Front doors as x, z a step outside the threshold. Decorations keep clear of them. */
