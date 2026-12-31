@@ -194,6 +194,8 @@ describe("room", () => {
     for (const q of plain) expect(q[3], "nobody is turned").toBeCloseTo(yaw(q[0]), 2);
     expect((await take(() => room.handle(b.id, { t: "emote", kind: "heart" }))).map((q) => q[4])).toEqual([null, "heart"]);
     expect((await take(() => {})).map((q) => q[4]), "a pose is for one picture").toEqual([null, null]);
+    expect((await take(() => room.handle(b.id, { t: "emote", kind: "rain" }))).map((q) => q[4])).toEqual([null, "rain"]);
+    expect((await take(() => room.handle(b.id, { t: "emote", kind: "moonwalk" as never }))).map((q) => q[4]), "nobody can strike a pose that does not exist").toEqual([null, null]);
     room.handle(a.id, { t: "photo", act: "plant", shot });
     room.handle(b.id, { t: "photo", act: "join" });
     room.handle(b.id, { t: "emote", kind: "heart" });

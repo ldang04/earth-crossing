@@ -2,17 +2,14 @@ import * as THREE from "three";
 import { HAIR_COLORS, SKINS, type AvatarSpec } from "@somewhere/shared";
 import { ATMOSPHERE, LAMPLIGHT, NOISE } from "../world/glsl.ts";
 import { uniforms as world } from "../world/materials.ts";
+import { calm } from "../world/Effects.ts";
+import { EmoteProps } from "./emoteProps.ts";
+import { GESTURES, ONCE, TIMING, type Emote } from "./emotes.ts";
 import { FACE, faceTexture, type Expression } from "./face.ts";
 import { PATTERN, hair, hand, hat, head, outfit, type Piece } from "./parts.ts";
 
 /** The sculpt is modelled about 1.13 units tall; in the world it stands at door height. */
 export const DOLL_SCALE = 1.5;
-
-export const EMOTES = ["wave", "laugh", "heart", "point", "peace", "cheer", "blow", "tilt"] as const;
-export type Emote = (typeof EMOTES)[number];
-/** The best moment of each gesture, where it is held for a photo. */
-const EMOTE_PEAK: Record<Emote, number> = { wave: 0.72, laugh: 0.7, heart: 0.9, point: 0.8, peace: 0.9, cheer: 0.99, blow: 0.9, tilt: 0.7 };
-const EMOTE_SECONDS: Record<Emote, number> = { wave: 2.2, laugh: 2.4, heart: 2.6, point: 2.4, peace: 3, cheer: 2, blow: 1.7, tilt: 1.6 };
 
 type FaceUniforms = { uFace: { value: THREE.Texture | null }; uClip: { value: THREE.Vector2 } };
 
@@ -79,7 +76,7 @@ function clothMaterial(color: string, pattern: number, gloss = 0, extra?: Partia
 const damp = (a: number, b: number, tau: number, dt: number) => a + (b - a) * (1 - Math.exp(-dt / tau));
 
 type Joint = THREE.Group;
-type Pose = { hipY: number; lean: number; twist: number; roll: number; headX: number; headY: number; headZ: number; armL: number[]; armR: number[]; elbowL: number; elbowR: number; legL: number; legR: number; kneeL: number; kneeR: number };
+export type Pose = { hipY: number; /** Back or forward on the spot. */ hipZ: number; lean: number; twist: number; roll: number; headX: number; headY: number; headZ: number; armL: number[]; armR: number[]; elbowL: number; elbowR: number; legL: number; legR: number; kneeL: number; kneeR: number };
 
 /** One compatible rig for every look. All motion is driven from the frame loop, never from React. */
 export class Doll {
@@ -97,13 +94,15 @@ export class Doll {
   private speed = 0;
   private fidgetAt = 4;
   private fidget = { kind: 0, t: 99 };
-  private emote: { kind: Emote; t: number; side: number; keep: boolean } | null = null;
+  /** `until` is when it is over, `still` leaves out the moving about, and `stood` is set once the doll has stopped walking in it. */
+  private emote: { kind: Emote; t: number; side: number; keep: boolean; until: number; still: boolean; stood: boolean; x: number; z: number } | null = null;
+  private props: EmoteProps;
   private yawRate = 0;
   private lastYaw = 0;
   private hairSwing = { x: 0, v: 0, z: 0, w: 0 };
   private squash = { y: 1, v: 0 };
   private expression: Expression = "neutral";
-  private pose: Pose = { hipY: 0, lean: 0, twist: 0, roll: 0, headX: 0, headY: 0, headZ: 0, armL: [0, 0, 0], armR: [0, 0, 0], elbowL: 0, elbowR: 0, legL: 0, legR: 0, kneeL: 0, kneeR: 0 };
+  private pose: Pose = { hipY: 0, hipZ: 0, lean: 0, twist: 0, roll: 0, headX: 0, headY: 0, headZ: 0, armL: [0, 0, 0], armR: [0, 0, 0], elbowL: 0, elbowR: 0, legL: 0, legR: 0, kneeL: 0, kneeR: 0 };
   /** World point to glance at, such as a nearby friend. */
   glance: THREE.Vector3 | null = null;
   /** In a picture: no idle stretching or hat tugging. */
@@ -139,6 +138,8 @@ export class Doll {
     blob.rotation.x = -Math.PI / 2;
     blob.position.y = 0.025;
     this.root.add(blob);
+    this.props = new EmoteProps(headJ);
+    this.root.add(this.props.root);
     this.setSpec(spec);
   }
 
@@ -167,6 +168,12 @@ export class Doll {
       m.rotation.x = -(cap?.lean ?? 0);
       m.position.y = cap?.lean ? 0.012 : 0;
     }
+    // Whatever pops up over the head starts from the top of the hat, or of the hair when no hat hides it.
+    const tops = [...(cap?.pieces.map((x) => x.geometry) ?? []), ...(cap && cap.clip < 1 ? [] : [hair(spec.hair)])].map((g) => {
+      if (!g.boundingBox) g.computeBoundingBox();
+      return g.boundingBox!.max.y;
+    });
+    this.props.crest = Math.max(...tops) * DOLL_SCALE;
     const o = outfit(spec.outfit);
     o.torso.forEach((x) => add(J.torso, x));
     for (const s of ["L", "R"] as const) {
@@ -210,11 +217,16 @@ export class Doll {
 
   /** With `keep`, the gesture is held at its best moment until let go, or until the doll walks. */
   play(kind: Emote, keep = false) {
-    this.emote = { kind, t: 0, side: Math.random() < 0.5 ? -1 : 1, keep };
+    // A friend on a newer version may know gestures that we do not.
+    if (!TIMING[kind]) return;
+    const { x, z } = this.root.position;
+    this.emote = { kind, t: 0, side: Math.random() < 0.5 ? -1 : 1, keep, until: TIMING[kind].seconds, still: calm(), stood: false, x, z };
   }
   /** Let a held gesture finish. */
   relax() {
-    if (this.emote) this.emote.keep = false;
+    if (!this.emote?.keep) return;
+    this.emote.keep = false;
+    this.emote.until = Math.min(this.emote.until, this.emote.t + 1.3);
   }
   /** One exact moment of standing, walking or a gesture, the same on every screen. */
   strike(kind: Emote | null, yaw: number, metresPerSecond: number, time: number) {
@@ -224,16 +236,23 @@ export class Doll {
     this.yawRate = 0;
     this.fidget.t = 99;
     this.fidgetAt = 6;
-    this.blinkAt = 2;
+    this.blinkAt = 9;
     this.emote = null;
-    this.body.position.y = 0;
-    if (kind) this.play(kind);
-    const at = kind ? EMOTE_PEAK[kind] : 0.9;
+    this.props.clear();
+    // Held a little past its best moment, so every joint has come to rest where the frame shows it.
+    if (kind) this.play(kind, true);
+    if (this.emote) (this.emote as { still: boolean }).still = false;
+    const at = kind ? TIMING[kind].peak + 0.7 : 0.9;
     this.time = time - at;
     for (let t = 0; t < at; t += 1 / 60) this.update(1 / 60, metresPerSecond, yaw);
   }
   get playing() {
     return this.emote?.kind ?? null;
+  }
+  /** How far a name over this head should move up just now, in metres. */
+  get crown() {
+    const top = 0.687 * DOLL_SCALE + this.props.crest - 1.95;
+    return Math.max(0, this.props.lift + Math.min(1, this.props.lift * 4) * top);
   }
   /** A soft landing squash, for arrivals and hops. */
   bounce(strength = 1) {
@@ -264,6 +283,7 @@ export class Doll {
     const amp = (0.62 + jog * 0.34) * step;
 
     const w: Pose = {
+      hipZ: 0,
       hipY: Math.abs(cos) * (0.024 + jog * 0.026) * step - 0.012 * step + breathe * 0.0028 * (1 - move),
       lean: 0.05 * move + jog * 0.13,
       twist: sin * 0.13 * step,
@@ -323,73 +343,31 @@ export class Doll {
     }
 
     if (this.emote) {
-      this.emote.t += dt;
-      const total = EMOTE_SECONDS[this.emote.kind];
-      if (this.emote.keep && move > 0.5 && this.emote.t > 0.25) {
-        this.emote.keep = false;
-        this.emote.t = Math.max(this.emote.t, total - 0.3);
+      const m = this.emote;
+      const { peak } = TIMING[m.kind];
+      m.t += dt;
+      const { x, z } = this.root.position;
+      m.stood ||= move < 0.15;
+      // Walking off ends it. One begun on the move plays through once, and a short step missed by the network still counts.
+      if (m.keep ? move > 0.5 && m.t > 0.25 : m.stood && (move > 0.5 || Math.hypot(x - m.x, z - m.z) > 0.4)) {
+        m.keep = false;
+        m.until = Math.min(m.until, m.t + 0.22);
       }
-      if (this.emote.keep) this.emote.t = Math.min(this.emote.t, EMOTE_PEAK[this.emote.kind]);
-      const { kind, t: e, side } = this.emote;
-      const k = Math.min(1, e / 0.22) * Math.min(1, Math.max(0, (total - e) / 0.3));
-      const mixTo = (a: number[], b: number[]) => a.map((v, i) => v + (b[i] - v) * k);
-      if (kind === "wave") {
-        w.armR = mixTo(w.armR, [-0.15, 0, -2.55 + Math.sin(e * 11) * 0.1]);
-        w.elbowR += (Math.sin(e * 11) * 0.45 - 0.2 - w.elbowR) * k;
-        w.headZ += 0.12 * k;
-        want = "happy";
-      } else if (kind === "laugh") {
-        const b = Math.abs(Math.sin(e * 11));
-        w.hipY += b * 0.02 * k;
-        w.headX -= (0.16 + b * 0.06) * k;
-        w.armL = mixTo(w.armL, [-0.95, 0, -0.25]);
-        w.armR = mixTo(w.armR, [-0.95, 0, 0.25]);
-        w.elbowL += (-1.35 - w.elbowL) * k;
-        w.elbowR += (-1.35 - w.elbowR) * k;
-        want = "laugh";
-      } else if (kind === "heart") {
-        w.armL = mixTo(w.armL, [-0.2, 0, 2.62]);
-        w.armR = mixTo(w.armR, [-0.2, 0, -2.62]);
-        w.elbowL += (0.02 - w.elbowL) * k;
-        w.elbowR += (0.02 - w.elbowR) * k;
-        w.roll += Math.sin(e * 5) * 0.09 * k;
-        w.headZ += Math.sin(e * 5) * 0.09 * k;
-        want = "happy";
-      } else if (kind === "point") {
-        w.armR = mixTo(w.armR, [-1.62, 0, -0.08]);
-        w.elbowR += (-0.02 - w.elbowR) * k;
-        w.lean += 0.07 * k;
-        w.hipY += Math.max(0, Math.sin(e * 9)) * 0.016 * k;
-        want = e < 1.6 ? "happy" : "neutral";
-      } else if (kind === "peace") {
-        w.armR = mixTo(w.armR, [-1.7, 0, -0.75]);
-        w.elbowR += (-1.5 - w.elbowR) * k;
-        w.headZ -= 0.2 * k;
-        w.roll -= 0.05 * k;
-        want = "wink";
-      } else if (kind === "cheer") {
-        const hop = Math.max(0, Math.sin(e * 8));
-        this.body.position.y = hop * 0.1 * k;
-        w.armL = mixTo(w.armL, [-0.1, 0, 2.5]);
-        w.armR = mixTo(w.armR, [-0.1, 0, -2.5]);
-        w.legL -= hop * 0.2 * k;
-        w.legR += hop * 0.2 * k;
-        want = "laugh";
-      } else if (kind === "tilt") {
-        w.headZ += 0.38 * k * side;
-        w.headY += 0.16 * k * side;
-        w.headX -= 0.06 * k;
-        want = "happy";
-      } else {
-        w.lean += 0.26 * k;
-        w.headX += (e < 0.6 ? -0.2 : 0.14) * k;
-        want = e < 0.6 ? "surprise" : "blow";
+      // A mood from before the camera came out is not part of the picture. Poses are chosen while it stands there.
+      if (this.still && !m.keep && m.until === Infinity) m.until = m.t + 0.3;
+      if (!m.stood) {
+        m.until = Math.min(m.until, ONCE);
+        Object.assign(m, { x, z });
       }
-      if (e >= total) {
-        this.emote = null;
-        this.body.position.y = 0;
-      }
-    }
+      if (m.keep) m.t = Math.min(m.t, m.still ? peak + 0.7 : peak);
+      const going = Math.min(1, Math.max(0, (m.until - m.t) / 0.22));
+      const k = Math.min(1, m.t / 0.18) * going;
+      // With reduced motion it eases straight into the pose a photo would show, and stays there.
+      const e = m.still ? peak : m.t;
+      want = GESTURES[m.kind](w, e, k, m.side);
+      this.props.update(m.kind, e, m.still ? k : going, dt);
+      if (m.t >= m.until) this.emote = null;
+    } else this.props.update(null, 0, 0, dt);
 
     if (this.glance) {
       const local = this.root.worldToLocal(this.glance.clone());
@@ -404,13 +382,14 @@ export class Doll {
     const p = this.pose;
     const quick = 0.045;
     const soft = 0.12;
-    for (const key of ["hipY", "legL", "legR", "kneeL", "kneeR", "twist"] as const) p[key] = damp(p[key], w[key], quick, dt);
+    for (const key of ["hipY", "hipZ", "legL", "legR", "kneeL", "kneeR", "twist"] as const) p[key] = damp(p[key], w[key], quick, dt);
     for (const key of ["lean", "roll", "headX", "headY", "headZ"] as const) p[key] = damp(p[key], w[key], soft, dt);
     for (const key of ["elbowL", "elbowR"] as const) p[key] = damp(p[key], w[key], 0.07, dt);
     for (const key of ["armL", "armR"] as const) p[key] = p[key].map((v, i) => damp(v, w[key][i], 0.07, dt));
 
     const J = this.joints;
     J.hips.position.y = 0.352 + p.hipY;
+    J.hips.position.z = p.hipZ;
     J.hips.rotation.set(0, p.twist * 0.6, p.roll * 0.5);
     J.torso.rotation.set(p.lean, p.twist * -1.2, p.roll);
     const inhale = 1 + breathe * 0.008 * (1 - move);
@@ -455,6 +434,7 @@ export class Doll {
 
   dispose() {
     for (const m of this.materials) m.dispose();
+    this.props.dispose();
     this.root.removeFromParent();
   }
 }
