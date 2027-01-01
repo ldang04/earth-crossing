@@ -139,7 +139,8 @@ function connect(ws: WebSocket, ip: string) {
   ws.on("error", () => ws.terminate());
 }
 
-export function attachRooms(server: http.Server) {
+/** Answers how many people are connected. */
+export function attachRooms(server: http.Server): () => number {
   const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 4096 });
   const alive = new WeakSet<WebSocket>();
   wss.on("connection", (ws, req) => {
@@ -160,4 +161,5 @@ export function attachRooms(server: http.Server) {
       ws.ping();
     }
   }, 10_000);
+  return () => wss.clients.size;
 }

@@ -7,6 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "build": "tsc -p tsconfig.json --pretty false",
+    "bundle": "esbuild src/index.ts src/collisionBuilder.ts --bundle --platform=node --target=node22 --format=esm --outdir=dist --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
     "lint": "tsc -p tsconfig.json --pretty false",
     "test": "vitest run"
   },
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
+    "esbuild": "0.28.2",
     "typescript": "^5.9.3"
   }
 }

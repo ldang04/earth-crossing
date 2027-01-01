@@ -14,5 +14,15 @@
   ],
   // No request logs: they would hold what people search for.
   "observability": { "enabled": false },
-  "assets": { "directory": "../apps/web/dist", "binding": "ASSETS", "run_worker_first": ["/", "/api/*", "/ws"] }
+  "assets": { "directory": "../apps/web/dist", "binding": "ASSETS", "run_worker_first": ["/", "/api/*", "/ws"] },
+  // The room server. Its size and how long it stays up are in worker.js.
+  "containers": [
+    {
+      "class_name": "Rooms",
+      "scheduling_policy": "durable_object",
+      "images": { "rooms": { "dockerfile": "./Dockerfile", "build_context": "../apps/server" } }
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Rooms" }] },
+  "exports": { "Rooms": { "type": "durable-object", "storage": "sqlite" } }
 }
