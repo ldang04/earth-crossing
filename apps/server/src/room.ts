@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import {
-  CHAT_MAX, CODE_ALPHABET, CollisionWorld, EMOTE_KINDS, MAX_PLAYERS, PROP_KINDS, PROP_SPECS, TICK, chatLength, chunkCoord, chunkKey, cleanChat, judge, sanitizeAvatar, sanitizeName, solidCircles, standing, stepMovement, worldPose,
-  type AvatarSpec, type Arrival, type ClientMessage, type EmoteKind, type MoveState, type PhotoState, type PlayerInfo, type Prop, type ServerMessage, type Shot, type WorldOrigin, type WorldPins,
+  CHAT_MAX, CODE_ALPHABET, CollisionWorld, EMOTE_KINDS, MAX_PLAYERS, MAX_RIDES, PROP_KINDS, PROP_SPECS, RIDES, RIDE_KINDS, RIDE_REACH, TICK, chatLength, chunkCoord, chunkKey, cleanChat, judge, parked, parkedCircles, sanitizeAvatar, sanitizeName, seatOf, solidCircles, standing, stepMovement, worldPose,
+  type AvatarSpec, type Arrival, type ClientMessage, type EmoteKind, type MoveState, type PhotoState, type PlayerInfo, type Prop, type Ride, type ServerMessage, type Shot, type WorldOrigin, type WorldPins,
 } from "@somewhere/shared";
 import type { BuildChunk } from "./collision.ts";
 import { Bucket } from "./limits.ts";
@@ -41,6 +41,8 @@ type Player = {
   heardAt: number;
   pose: EmoteKind | null;
   emoteAt: number;
+  /** Getting on and off: as quick as anybody can press, and no quicker. */
+  hops: Bucket;
   /** A few messages at once, then about one a second. */
   talk: Bucket;
 };
@@ -59,6 +61,7 @@ function cleanShot(v: unknown): Shot | null {
 export class Room {
   readonly players = new Map<string, Player>();
   readonly props = new Map<string, Prop>();
+  readonly rides = new Map<string, Ride>();
   readonly world = new CollisionWorld();
   host = "";
   together = true;
@@ -94,14 +97,14 @@ export class Room {
       t: "welcome", you: p.id, token: p.token, code: this.code, origin: this.origin, pins: this.pins,
       spawn: p.here ? null : host && host !== p ? { x: host.s.x, z: host.s.z, yaw: host.s.yaw } : null,
       arrival: this.arrival, state: p.here ? { ...p.s } : null, epoch: p.epoch, players: [...this.players.values()].map((q) => this.info(q)),
-      props: [...this.props.values()], together: this.together, night: this.night, photo: this.photo, now: this.now(),
+      props: [...this.props.values()], rides: [...this.rides.values()], together: this.together, night: this.night, photo: this.photo, now: this.now(),
     });
   }
 
   join(name: unknown, avatar: unknown, send: Send): string {
     const p: Player = {
       id: id(), token: id(18), name: sanitizeName(name), avatar: sanitizeAvatar(avatar), send, joinedAt: this.now(), leftAt: 0, here: false, proposal: null,
-      s: { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, y: 0, vy: 0 }, epoch: 0, queue: [], budget: 0, heardAt: 0, pose: null, emoteAt: 0, talk: new Bucket(4, 1, this.now),
+      s: { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, y: 0, vy: 0 }, epoch: 0, queue: [], budget: 0, heardAt: 0, pose: null, emoteAt: 0, hops: new Bucket(6, 3, this.now), talk: new Bucket(4, 1, this.now),
     };
     this.players.set(p.id, p);
     if (!this.host) this.host = p.id;
@@ -148,7 +151,7 @@ export class Room {
   /** Lets somebody fall without steering, for as long as they are in the air. */
   private descend(p: Player, ticks: number) {
     if (!this.ready(p.s.x, p.s.z)) return;
-    for (let i = 0; i < ticks && p.s.vy !== 0; i++) stepMovement(p.s, STILL, this.world, this.solids);
+    for (let i = 0; i < ticks && p.s.vy !== 0; i++) stepMovement(p.s, STILL, this.world, this.solids, this.steers(p));
   }
 
   holds(playerId: string, send: Send) {
@@ -162,6 +165,7 @@ export class Room {
     p.send = null;
     p.leftAt = this.now();
     p.queue = [];
+    this.alight(p);
     this.all({ t: "online", id: p.id, online: false });
     this.unphoto(p);
   }
@@ -169,7 +173,9 @@ export class Room {
   leave(playerId: string) {
     const p = this.players.get(playerId);
     if (!p) return;
+    this.alight(p);
     this.players.delete(playerId);
+    for (const ride of [...this.rides.values()]) if (ride.by === p.id && parked(ride)) this.fold(ride);
     this.unphoto(p);
     this.all({ t: "gone", id: p.id, name: p.name });
     if (p.id !== this.host) return;
@@ -281,6 +287,101 @@ export class Room {
     }
   }
 
+  // Rides
+
+  private fence() {
+    this.solids = [...solidCircles(this.props), ...parkedCircles(this.rides.values())];
+  }
+  /** What somebody is steering. Whoever sits behind steers nothing and goes where they are taken. */
+  private steers(p: Player) {
+    const at = seatOf(this.rides.values(), p.id);
+    return at?.seat === 0 ? RIDES[at.ride.kind] : null;
+  }
+  private tell(ride: Ride) {
+    this.fence();
+    this.all({ t: "ride", ride });
+  }
+  private fold(ride: Ride) {
+    this.rides.delete(ride.id);
+    this.fence();
+    this.all({ t: "unride", id: ride.id });
+  }
+  /** Other rules of movement apply from here on, so steps made under the old ones no longer count. */
+  private reseat(p: Player, s: MoveState) {
+    p.s = { ...s };
+    p.epoch++;
+    p.queue = [];
+    p.heardAt = this.now();
+    p.send?.({ t: "warp", epoch: p.epoch, s: { ...p.s }, arrive: false });
+  }
+
+  /** Off, and onto their own feet beside it. What they rode stays there, or goes on with whoever else is on it. */
+  private alight(p: Player) {
+    const at = seatOf(this.rides.values(), p.id);
+    if (!at) return;
+    const { ride, seat } = at;
+    const { x, z, yaw, y, vy } = p.s;
+    ride.riders[seat] = null;
+    // With nobody in front, whoever sat behind takes the handlebars.
+    const heir = seat === 0 ? this.players.get(ride.riders.find((r) => r !== null) ?? "") : undefined;
+    if (heir) ride.riders = ride.riders.map((_, i) => (i === 0 ? heir.id : null));
+    Object.assign(ride, { x, z, yaw });
+    this.tell(ride);
+    if (heir) this.reseat(heir, p.s);
+    if (vy !== 0) return this.reseat(p, p.s);
+    const back = RIDES[ride.kind].reach + 0.5;
+    const along = seat > 0 ? -0.6 : 0;
+    const spots = [[0.75, along], [-0.75, along], [0.95, along - 0.5], [-0.95, along - 0.5], [0, -back], [0, back]]
+      .map(([side, ahead]) => ({ x: x + Math.cos(yaw) * side + Math.sin(yaw) * ahead, z: z - Math.sin(yaw) * side + Math.cos(yaw) * ahead }))
+      .filter((s) => this.open(s.x, s.z, 0.38) && !this.world.inWater(s.x, s.z) && !this.world.face(s.x, s.z) && Math.abs(this.world.height(s.x, s.z) - y) < 0.6);
+    // Somewhere nobody is standing yet, if there is such a place.
+    const others = [...this.players.values()].filter((q) => q !== p && q.here);
+    const spot = spots.find((s) => others.every((q) => Math.hypot(q.s.x - s.x, q.s.z - s.z) > 0.7)) ?? spots[0];
+    if (spot) return this.reseat(p, standing(this.world, spot.x, spot.z, yaw));
+    // Hemmed in on every side: they stand where they sat, and the first step takes them clear.
+    this.reseat(p, { ...p.s, vx: 0, vz: 0 });
+  }
+
+  private mount(p: Player, ride: Ride) {
+    const driver = this.players.get(ride.riders[0] ?? "");
+    ride.riders[ride.riders.indexOf(null)] = p.id;
+    this.tell(ride);
+    this.reseat(p, driver ? driver.s : standing(this.world, ride.x, ride.z, ride.yaw));
+  }
+
+  private onRide(p: Player, m: Extract<ClientMessage, { t: "ride" }>) {
+    // Nobody changes horses in mid-air.
+    if (!p.here || p.s.vy !== 0 || !p.hops.take()) return;
+    const at = seatOf(this.rides.values(), p.id);
+    if (m.act === "off") {
+      if (!at) return;
+      return this.alight(p);
+    }
+    if (m.act === "away") {
+      for (const ride of [...this.rides.values()]) if (ride.by === p.id && parked(ride)) this.fold(ride);
+      return;
+    }
+    if (m.act === "on") {
+      const ride = this.rides.get(String(m.id));
+      if (at || !ride || !ride.riders.includes(null)) return;
+      const w = this.players.get(ride.riders[0] ?? "")?.s ?? ride;
+      if (Math.hypot(w.x - p.s.x, w.z - p.s.z) > RIDE_REACH + 1 || Math.abs(this.world.height(w.x, w.z) - p.s.y) > 1.5) return;
+      return this.mount(p, ride);
+    }
+    if (m.act !== "call" || !RIDE_KINDS.includes(m.kind)) return;
+    const { x, z, yaw } = p.s;
+    if (at) this.alight(p);
+    for (const ride of [...this.rides.values()]) if (ride.by === p.id && parked(ride)) this.fold(ride);
+    if (this.rides.size >= MAX_RIDES) {
+      const spare = [...this.rides.values()].find(parked);
+      if (!spare) return;
+      this.fold(spare);
+    }
+    const ride: Ride = { id: id(), kind: m.kind, by: p.id, x, z, yaw, riders: Array.from({ length: RIDES[m.kind].seats }, () => null) };
+    this.rides.set(ride.id, ride);
+    this.mount(p, ride);
+  }
+
   tick() {
     const now = this.now();
     const dt = Math.min(1, (now - this.lastTick) / 1000);
@@ -292,7 +393,8 @@ export class Room {
       const clear = p.here && this.ready(p.s.x, p.s.z);
       // While the street is still loading here, walking is held, never lost.
       p.budget = Math.min(p.budget + dt / TICK * 1.04, clear ? BURST / TICK : 20 / TICK);
-      if (!clear) continue;
+      if (!clear || (seatOf(this.rides.values(), p.id)?.seat ?? 0) > 0) continue;
+      const ride = this.steers(p);
       if (p.queue.length) p.heardAt = now;
       else if (!p.send || now - p.heardAt > HUSH_MS) this.descend(p, Math.round(dt / TICK));
       let acked = -1;
@@ -302,11 +404,18 @@ export class Room {
           const input = { mx: mx / 127, mz: mz / 127, jog: jog === 1 };
           // Walking off ends a held pose. Steps still queued from just before it do not.
           if (p.pose && (mx || mz) && now - p.emoteAt > 250) p.pose = null;
-          for (let i = 0; i < n && p.budget >= 1; i++, p.budget--) stepMovement(p.s, input, this.world, this.solids);
+          for (let i = 0; i < n && p.budget >= 1; i++, p.budget--) stepMovement(p.s, input, this.world, this.solids, ride);
         }
         acked = m.seq;
       }
       if (acked >= 0) p.send?.({ t: "ack", e: p.epoch, seq: acked, s: { ...p.s } });
+    }
+    for (const { riders } of this.rides.values()) {
+      const driver = this.players.get(riders[0] ?? "");
+      for (const r of riders.slice(1)) {
+        const p = this.players.get(r ?? "");
+        if (p && driver) p.s = { ...driver.s };
+      }
     }
     if (this.photo?.countAt && now >= this.photo.countAt) this.shutter();
     if (now - this.lastSnap >= SNAP_MS - 5 && this.players.size > 1) {
@@ -388,7 +497,7 @@ export class Room {
         if (!v.ok) return p.send?.({ t: "refused", ref: m.ref, reason: v.reason ?? "unknown" });
         const prop: Prop = { id: old?.id ?? id(), kind: old?.kind ?? m.kind, ...v.prop, by: old?.by ?? p.id, lit: old?.lit ?? true };
         this.props.set(prop.id, prop);
-        this.solids = solidCircles(this.props);
+        this.fence();
         this.all({ t: "prop", prop, ref: m.ref }, undefined);
         return;
       }
@@ -398,7 +507,7 @@ export class Room {
         if (p.id !== this.host && (prop.by !== p.id || !this.together)) return p.send?.({ t: "refused", ref: m.ref, reason: "permission" });
         if ([...this.props.values()].some((q) => q.parent === prop.id)) return p.send?.({ t: "refused", ref: m.ref, reason: "children" });
         this.props.delete(prop.id);
-        this.solids = solidCircles(this.props);
+        this.fence();
         this.all({ t: "unprop", id: prop.id });
         return;
       }
@@ -411,6 +520,8 @@ export class Room {
         this.all({ t: "candles", id: prop.id, lit: prop.lit, by: p.id });
         return;
       }
+      case "ride":
+        return this.onRide(p, m);
       case "together":
         if (p.id !== this.host) return;
         this.together = m.on === true;

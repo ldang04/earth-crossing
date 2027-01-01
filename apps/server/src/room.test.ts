@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CollisionWorld, GROUND_SEGS, JOG_SPEED, PRESETS, createOrigin, quantizeInput, standing, stepMovement, type ClientMessage, type CollisionPayload, type MoveState, type ServerMessage } from "@somewhere/shared";
+import { CollisionWorld, GROUND_SEGS, JOG_SPEED, PRESETS, RIDES, createOrigin, quantizeInput, standing, stepMovement, type ClientMessage, type CollisionPayload, type MoveState, type ServerMessage } from "@somewhere/shared";
 import { Room, SEAT_MS } from "./room.ts";
 
 const flat = (cx: number, cz: number, patch: Partial<CollisionPayload> = {}): CollisionPayload => ({ cx, cz, heights: new Float32Array((GROUND_SEGS + 1) ** 2), waterHeights: null, buildings: [], waters: [], circles: new Float32Array(), doors: new Float32Array(), bridges: new Float32Array(), decks: new Float32Array(), maxSlope: 0, roads: [], ...patch });
@@ -373,5 +373,114 @@ describe("room", () => {
     next.tick();
     expect([...next.players.keys()]).toEqual([a.id]);
     expect(a.last("gone")).toMatchObject({ id: b.id });
+  });
+
+  describe("rides", () => {
+    const ahead = (seq: number, e: number, n = 12): ClientMessage => ({ t: "move", e, seq, runs: [[0, 127, 0, n]] });
+    const state = (r: Room, id: string) => r.players.get(id)!.s;
+    const only = (r: Room) => [...r.rides.values()][0];
+    const go = async (s: Awaited<ReturnType<typeof pair>>, id: string, times: number) => {
+      const e = s.room.players.get(id)!.epoch;
+      for (let i = 1; i <= times; i++) {
+        s.room.handle(id, ahead(i, e));
+        await s.run(198);
+      }
+    };
+    const together = async () => {
+      const s = await pair();
+      s.room.handle(s.a.id, { t: "ride", act: "call", kind: "tandem" });
+      await s.run(300);
+      s.room.handle(s.b.id, { t: "ride", act: "on", id: only(s.room).id });
+      await s.run(300);
+      return s;
+    };
+
+    it("goes exactly where the browser says it does, and leaves old steps behind", async () => {
+      const { room, run, a, b } = await pair();
+      room.handle(a.id, { t: "ride", act: "call", kind: "bike" });
+      const warp = a.last("warp")!;
+      expect(b.last("ride")!.ride).toMatchObject({ kind: "bike", by: a.id, riders: [a.id] });
+      // A step made on foot, still on its way when they got on.
+      room.handle(a.id, ahead(1, warp.epoch - 1));
+      const world = new CollisionWorld();
+      for (const x of [-1, 0]) for (const z of [-1, 0]) world.add(flat(x, z));
+      const mine = { ...warp.s };
+      for (let seq = 1; seq <= 8; seq++) {
+        room.handle(a.id, ahead(seq, warp.epoch));
+        for (let i = 0; i < 12; i++) stepMovement(mine, quantizeInput(0, 1, false), world, [], RIDES.bike);
+        await run(198);
+      }
+      await run(200);
+      expect(a.last("ack")!.s).toEqual(mine);
+      expect(mine.z - warp.s.z).toBeGreaterThan(8);
+    });
+
+    it("gets off beside it, leaves it standing, and a friend may borrow it", async () => {
+      const s = await pair();
+      const { room, run, a, b } = s;
+      room.handle(a.id, { t: "ride", act: "call", kind: "scooter" });
+      await run(300);
+      room.handle(a.id, { t: "ride", act: "off" });
+      const ride = only(room);
+      expect(ride.riders).toEqual([null]);
+      const off = Math.hypot(state(room, a.id).x - ride.x, state(room, a.id).z - ride.z);
+      expect(off).toBeGreaterThan(0.6);
+      expect(off).toBeLessThan(1.4);
+      room.handle(b.id, { t: "ride", act: "on", id: ride.id });
+      expect(only(room).riders).toEqual([b.id]);
+      expect(state(room, b.id)).toMatchObject({ x: ride.x, z: ride.z });
+      // Another one of our own does not take it from under them.
+      await run(300);
+      room.handle(a.id, { t: "ride", act: "call", kind: "bike" });
+      expect(room.rides.size).toBe(2);
+      await run(300);
+      room.handle(a.id, { t: "ride", act: "off" });
+      await run(300);
+      room.handle(a.id, { t: "ride", act: "away" });
+      expect([...room.rides.values()].map((r) => r.riders)).toEqual([[b.id]]);
+    });
+
+    it("carries a passenger, who cannot steer", async () => {
+      const s = await together();
+      const { room, a, b } = s;
+      expect(only(room).riders).toEqual([a.id, b.id]);
+      const from = state(room, a.id).z;
+      await go(s, b.id, 3);
+      expect(state(room, a.id).z).toBe(from);
+      await go(s, a.id, 5);
+      expect(state(room, a.id).z).toBeGreaterThan(from + 4);
+      expect(state(room, b.id)).toEqual(state(room, a.id));
+    });
+
+    it.each(["hops off", "drops out", "leaves"])("hands the bars to the passenger when the driver %s", async (how) => {
+      const s = await together();
+      const { room, a, b } = s;
+      await go(s, a.id, 3);
+      if (how === "hops off") room.handle(a.id, { t: "ride", act: "off" });
+      else if (how === "drops out") room.drop(a.id, a.send);
+      else room.leave(a.id);
+      expect(only(room).riders).toEqual([b.id, null]);
+      const from = state(room, b.id).z;
+      await go(s, b.id, 4);
+      expect(state(room, b.id).z).toBeGreaterThan(from + 3);
+    });
+
+    it("refuses what is out of reach, full or nonsense, and folds up after whoever leaves", async () => {
+      const { room, run, a, b } = await pair();
+      room.handle(a.id, { t: "ride", act: "call", kind: "rocket" as "bike" });
+      expect(room.rides.size).toBe(0);
+      room.handle(a.id, { t: "ride", act: "call", kind: "bike" });
+      const { id } = only(room);
+      room.handle(b.id, { t: "ride", act: "on", id });
+      expect(only(room).riders).toEqual([a.id]);
+      await run(300);
+      room.handle(a.id, { t: "ride", act: "off" });
+      Object.assign(state(room, b.id), { x: 40, z: 40 });
+      room.handle(b.id, { t: "ride", act: "on", id });
+      expect(only(room).riders).toEqual([null]);
+      room.leave(a.id);
+      expect(room.rides.size).toBe(0);
+      expect(b.last("unride")!.id).toBe(id);
+    });
   });
 });

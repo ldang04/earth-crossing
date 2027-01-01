@@ -2,6 +2,7 @@ import type { Arrival } from "./destinations/destinations.ts";
 import type { AvatarSpec } from "./avatar.ts";
 import type { MoveState } from "./movement.ts";
 import type { Prop, PropKind, Refusal } from "./props.ts";
+import type { Ride, RideKind } from "./rides.ts";
 import type { WorldOrigin, WorldPins } from "./types.ts";
 
 export const MAX_PLAYERS = 4;
@@ -36,6 +37,10 @@ export type ClientMessage =
   | { t: "place"; ref: number; kind: PropKind; x: number; z: number; yaw: number; id?: string }
   | { t: "remove"; ref: number; id: string }
   | { t: "candles"; id: string; lit: boolean }
+  /** Bring out a ride and climb on, climb on one that is here, get off, or put our own away. */
+  | { t: "ride"; act: "call"; kind: RideKind }
+  | { t: "ride"; act: "on"; id: string }
+  | { t: "ride"; act: "off" | "away" }
   | { t: "together"; on: boolean }
   | { t: "night"; on: boolean }
   | { t: "photo"; act: "plant" | "aim"; shot: Shot }
@@ -50,7 +55,7 @@ export type ClientMessage =
 export type RoomError = "missing" | "full" | "version" | "place" | "slow" | "server" | "moved" | "busy";
 
 export type ServerMessage =
-  | { t: "welcome"; you: string; token: string; code: string; origin: WorldOrigin; pins: WorldPins; spawn: { x: number; z: number; yaw: number } | null; arrival: Arrival | null; state: MoveState | null; epoch: number; players: PlayerInfo[]; props: Prop[]; together: boolean; night: boolean; photo: PhotoState | null; now: number }
+  | { t: "welcome"; you: string; token: string; code: string; origin: WorldOrigin; pins: WorldPins; spawn: { x: number; z: number; yaw: number } | null; arrival: Arrival | null; state: MoveState | null; epoch: number; players: PlayerInfo[]; props: Prop[]; rides: Ride[]; together: boolean; night: boolean; photo: PhotoState | null; now: number }
   | { t: "error"; code: RoomError }
   /** The room now stands somewhere else. Each player comes back to it with the seat they already hold. */
   | { t: "travel"; label: string }
@@ -72,6 +77,9 @@ export type ServerMessage =
   | { t: "unsaid"; ref: number; reason: "slow" | "unfit" }
   | { t: "prop"; prop: Prop; ref?: number }
   | { t: "unprop"; id: string }
+  /** New, moved, or with somebody else on it. Whoever got on or off is warped to match. */
+  | { t: "ride"; ride: Ride }
+  | { t: "unride"; id: string }
   | { t: "refused"; ref: number; reason: Refusal }
   | { t: "candles"; id: string; lit: boolean; by: string }
   | { t: "together"; on: boolean }

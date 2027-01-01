@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { MAX_PROPS, PROP_SETS, PROP_SPECS, type EmoteKind, type PropKind } from "@somewhere/shared";
+import { MAX_PROPS, PROP_SETS, PROP_SPECS, RIDE_KINDS, type EmoteKind, type PropKind } from "@somewhere/shared";
 import { ERRORS, RoomClient, hostTrip, type HostTrip, type Trip } from "../net/RoomClient.ts";
 import type { Profile } from "../profile.ts";
 import { Bag, Camera, Check, Chevron, Close, Copy, Door, Link, Plane } from "../ui/icons.tsx";
@@ -11,6 +11,7 @@ import { propPortraits } from "./Decor.ts";
 import type { Game, GameEvents } from "./Game.ts";
 import { CameraPanel } from "./CameraPanel.tsx";
 import { EmotePicker, PICKER_KEY, emoteFor } from "./EmotePicker.tsx";
+import { AFOOT, RIDE_KEY, RidePicker, hopWords, type Riding } from "./RidePicker.tsx";
 import { PlacePill } from "./PlacePill.tsx";
 import { WorldCanvas } from "./WorldCanvas.tsx";
 import { stick, typing } from "./input.ts";
@@ -245,6 +246,9 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
   const [street, setStreet] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
   const [emotes, setEmotes] = useState(false);
+  const [riding, setRiding] = useState<Riding>(AFOOT);
+  const [garage, setGarage] = useState(false);
+  const ridden = useRef(false);
   const [set, setSet] = useState<SetId>(PROP_SETS[0].id);
   const [coach, setCoach] = useState(true);
   const [mode, setMode] = useState<"walk" | "arrange" | "postcard">("walk");
@@ -322,6 +326,16 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
     setCoach(false);
     sound.tap();
   };
+  useEffect(() => {
+    if (game) game.onRide = setRiding;
+  }, [game]);
+  useEffect(() => {
+    if (!riding.on) return;
+    setGarage(false);
+    setCoach(false);
+    if (!ridden.current && !touch) say("F to hop off. Hold Shift to go faster.");
+    ridden.current = true;
+  }, [riding.on]);
   const allowed = view.host === view.me || view.together;
   useEffect(() => {
     if (!allowed) game?.drop();
@@ -408,6 +422,13 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
       }
       if (!walking) return;
       if (e.code === "KeyE" && game.interact()) return;
+      if (e.code === RIDE_KEY) return riding.on ? game.hopOff() : setGarage((v) => !v);
+      // The picker may still be opening, and a number is meant for it all the same.
+      const ride = garage && RIDE_KINDS[Number(e.key) - 1];
+      if (ride) {
+        setGarage(false);
+        return game.callRide(ride);
+      }
       const hit = emoteFor(e.key);
       if (hit) emote(hit);
       else if (e.code === PICKER_KEY) setEmotes((v) => !v);
@@ -421,7 +442,7 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [game, ready, mode, allowed, photo, card, set]);
+  }, [game, ready, mode, allowed, photo, card, set, riding, garage]);
 
   if (view.phase === "over") return null;
   return (
@@ -479,6 +500,7 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
           {coach && !touch && <button type="button" className="coach" onClick={() => setCoach(false)}><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk <kbd>Shift</kbd> jog <span>Drag to look, click to point</span><Close /></button>}
           {touch && mode !== "arrange" && !card && <Stick />}
           {reach && mode === "walk" && <button type="button" className="pill reach" onClick={() => game?.interact()}><kbd>E</kbd> {{ blow: "Blow out the candles", light: "Light the candles", douse: "Put out the fire", kindle: "Light the fire" }[reach]}</button>}
+          {!reach && riding.near && !riding.on && mode === "walk" && <button type="button" className="pill reach" onClick={(e) => { e.currentTarget.blur(); game?.interact(); }}><kbd>E</kbd> {hopWords(riding)}</button>}
           {game && <Chat room={room} game={game} mode={mode} />}
           {mode === "arrange" && game && <Tray game={game} held={held} count={view.props.size} allowed={allowed} set={set} onSet={setSet} onClose={() => arrange(false)} />}
           {mode === "postcard" && game && <Darkroom room={room} game={game} photo={photo} mine={photo ? mine : wasMine.current} card={card} touch={touch} onClose={packUp} onAgain={plant} />}
@@ -493,6 +515,7 @@ export function World({ trip, profile, onLeave, onTravel }: Props) {
           )}
           {mode === "walk" && <div className="tools">
             <EmotePicker open={emotes} onOpen={setEmotes} onPick={emote} />
+            {game && <RidePicker game={game} riding={riding} open={garage} onOpen={setGarage} />}
             {allowed && <button type="button" className="round" aria-label={view.night ? "Make it day" : "Make it night"} title={`${view.night ? "Day" : "Night"} for everyone (N)`} onClick={turnSky}>{view.night ? <Sun /> : <Moon />}</button>}
             <button type="button" className="round" aria-label="Decorate" title="Decorate (B)" onClick={() => arrange(true)}><Bag /></button>
             <button type="button" className="round" aria-label="Postcard camera" title="Postcard camera (C)" onClick={plant}><Camera /></button>

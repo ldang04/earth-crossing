@@ -78,6 +78,17 @@ const damp = (a: number, b: number, tau: number, dt: number) => a + (b - a) * (1
 type Joint = THREE.Group;
 export type Pose = { hipY: number; /** Back or forward on the spot. */ hipZ: number; lean: number; twist: number; roll: number; headX: number; headY: number; headZ: number; armL: number[]; armR: number[]; elbowL: number; elbowR: number; legL: number; legR: number; kneeL: number; kneeR: number };
 
+/** Where a rider touches what they ride, in metres from the ground under the middle of it. Left comes first. */
+export type Perch = { hip: [y: number, z: number]; lean: number; feet: [THREE.Vector3, THREE.Vector3]; hands: [THREE.Vector3, THREE.Vector3]; speed: number };
+/** The lengths of an upper and a lower arm, and of a thigh and a shin. */
+const ARM = [0.108, 0.118] as const;
+const LEG = [0.135, 0.122] as const;
+/** How far a two-part limb bends, and how far its upper part leads, to reach something `d` away. */
+const bend = ([a, b]: readonly [number, number], d: number) => {
+  const r = Math.max(Math.abs(a - b) + 0.02, Math.min((a + b) * 0.995, d));
+  return { r, fold: Math.PI - Math.acos((a * a + b * b - r * r) / (2 * a * b)), lead: Math.acos((a * a + r * r - b * b) / (2 * a * r)) };
+};
+
 /** One compatible rig for every look. All motion is driven from the frame loop, never from React. */
 export class Doll {
   readonly root = new THREE.Group();
@@ -113,6 +124,13 @@ export class Doll {
   falling = 0;
   /** How fast they were falling when they touched down in the last update. Whoever answers it sets it back to 0. */
   landed = 0;
+  /** What they are riding, if anything: hands and feet stay where it says. The root then stands where the ride does. */
+  perch: Perch | null = null;
+  /** The last of those, for as long as it takes to let go of it. */
+  private held: Perch | null = null;
+  private seated = 0;
+  /** How firmly each hand holds on. A gesture takes one off. */
+  private grip = [1, 1];
   /** Which foot came down in the last update, if one did. */
   stepped: "left" | "right" | null = null;
   private air = { t: 0, speed: 0, k: 0 };
@@ -256,6 +274,7 @@ export class Doll {
     if (this.emote) (this.emote as { still: boolean }).still = false;
     const at = kind ? TIMING[kind].peak + 0.7 : 0.9;
     this.time = time - at;
+    this.seated = this.perch ? 1 : 0;
     for (let t = 0; t < at; t += 1 / 60) this.update(1 / 60, metresPerSecond, yaw);
   }
   /** 0 at a walk and below, 1 at a full run. */
@@ -280,7 +299,9 @@ export class Doll {
   }
 
   update(dt: number, metresPerSecond: number, yaw: number) {
-    const speed = metresPerSecond / DOLL_SCALE;
+    const { perch } = this;
+    // Carried along, and not walking.
+    const speed = perch ? 0 : metresPerSecond / DOLL_SCALE;
     this.time += dt;
     const t = this.time;
     this.speed = damp(this.speed, speed, 0.07, dt);
@@ -290,7 +311,7 @@ export class Doll {
     let dy = yaw - this.lastYaw;
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     this.lastYaw = yaw;
-    this.yawRate = damp(this.yawRate, dt > 0 ? dy / dt : 0, 0.1, dt);
+    this.yawRate = damp(this.yawRate, dt > 0 && !perch ? dy / dt : 0, 0.1, dt);
 
     // Feet cover ground at the speed of travel. Turning on the spot also shuffles them.
     const stride = 0.92 + jog * 0.42;
@@ -303,7 +324,7 @@ export class Doll {
     const sway = Math.sin(t * 0.62);
     // A foot is down when its leg is furthest forward: the left at a quarter turn, the right half a turn later.
     const foot = Math.floor(this.phase / Math.PI - 0.5);
-    const down = foot !== Math.floor(before / Math.PI - 0.5) && s > 0.6 && this.falling === 0 && !this.still;
+    const down = foot !== Math.floor(before / Math.PI - 0.5) && s > 0.6 && !perch && this.falling === 0 && !this.still;
     this.stepped = down ? (foot % 2 === 0 ? "left" : "right") : null;
     const amp = (0.62 + jog * 0.34) * step;
 
@@ -326,9 +347,14 @@ export class Doll {
       kneeR: Math.max(0, -cos) * (0.85 + jog * 0.45) * step,
     };
 
+    if (perch) {
+      w.lean = perch.lean;
+      w.roll = sway * 0.015;
+    }
+
     let want: Expression = "neutral";
     // Small signs of life when nobody is steering.
-    if (move < 0.05 && !this.emote && !this.still) {
+    if (move < 0.05 && !this.emote && !this.still && !perch) {
       this.fidgetAt -= dt;
       if (this.fidgetAt <= 0) {
         this.fidget = { kind: Math.floor(Math.random() * 5), t: 0 };
@@ -337,7 +363,7 @@ export class Doll {
     } else this.fidgetAt = Math.max(this.fidgetAt, 2.5);
     this.fidget.t += dt;
     const ft = this.fidget.t;
-    if (move < 0.05 && !this.emote && ft < 2.6) {
+    if (move < 0.05 && !this.emote && !perch && ft < 2.6) {
       const k = Math.sin(Math.min(1, ft / 2.6) * Math.PI);
       if (this.fidget.kind === 0) {
         w.headY += Math.sin(ft * 2.4) * 0.62 * k;
@@ -367,12 +393,13 @@ export class Doll {
       }
     }
 
+    const free = [...w.armL, ...w.armR];
     if (this.emote) {
       const m = this.emote;
       const { peak } = TIMING[m.kind];
       m.t += dt;
       const { x, z } = this.root.position;
-      m.stood ||= move < 0.15;
+      m.stood ||= move < 0.15 && !perch;
       // Walking off ends it. One begun on the move plays through once, and a short step missed by the network still counts.
       if (m.keep ? move > 0.5 && m.t > 0.25 : m.stood && (move > 0.5 || Math.hypot(x - m.x, z - m.z) > 0.4)) {
         m.keep = false;
@@ -396,6 +423,12 @@ export class Doll {
       if (m.t >= m.until) this.emote = null;
     } else this.props.update(null, 0, 0, dt);
 
+    // Only the arms that the gesture needs let go of the handlebars.
+    [w.armL, w.armR].forEach((arm, i) => {
+      const busy = Math.max(...arm.map((v, j) => Math.abs(v - free[i * 3 + j]))) > 0.3;
+      this.grip[i] = damp(this.grip[i], busy ? 0 : 1, 0.07, dt);
+    });
+
     if (this.glance) {
       const local = this.root.worldToLocal(this.glance.clone());
       const ang = Math.atan2(local.x, local.z);
@@ -415,8 +448,8 @@ export class Doll {
       if (air.speed > 4) this.bounce(Math.min(1.5, air.speed / 10) * (calm() ? 0.4 : 1));
       air.t = 0;
     }
-    air.k = damp(air.k, this.falling > 0 ? Math.min(1, air.t / 0.16) : 0, 0.05, dt);
-    this.blob.visible = air.k < 0.5;
+    air.k = damp(air.k, this.falling > 0 && !perch ? Math.min(1, air.t / 0.16) : 0, 0.05, dt);
+    this.blob.visible = air.k < 0.5 && !(perch && this.falling > 0);
     if (air.k > 0.01) {
       const { k } = air;
       const paddle = calm() ? 0 : Math.sin(air.t * 13) * 0.16;
@@ -465,10 +498,15 @@ export class Doll {
     J.shinR.rotation.x = p.kneeR;
     J.footL.rotation.x = p.legL * 0.55 - p.kneeL * 0.55;
     J.footR.rotation.x = p.legR * 0.55 - p.kneeR * 0.55;
+    J.legL.rotation.z = J.legR.rotation.z = 0;
+    if (perch) this.held = perch;
+    this.seated = Math.max(0, Math.min(1, this.seated + (perch ? dt : -dt) / 0.24));
+    if (this.held && this.seated > 0) this.ride(this.held, this.seated * this.seated * (3 - 2 * this.seated));
+    else this.held = null;
 
     // Hair lags the head like a soft spring.
     const h = this.hairSwing;
-    const targetX = Math.min(0.07, s * 0.018) + Math.abs(cos) * 0.016 * step;
+    const targetX = Math.min(0.07, (perch ? perch.speed / DOLL_SCALE : s) * 0.018) + Math.abs(cos) * 0.016 * step;
     const targetZ = Math.max(-0.08, Math.min(0.08, this.yawRate * 0.014));
     h.v += ((targetX - h.x) * 130 - h.v * 11) * dt;
     h.x += h.v * dt;
@@ -487,7 +525,50 @@ export class Doll {
     if (want !== this.expression) this.paint(want);
   }
 
+  /** Sits down `k` of the way, with feet and hands exactly where the ride has them. */
+  private ride(perch: Perch, k: number) {
+    const J = this.joints;
+    const hips = J.hips.position;
+    hips.y += (perch.hip[0] / DOLL_SCALE - hips.y) * k;
+    hips.z += (perch.hip[1] / DOLL_SCALE - hips.z) * k;
+    const to = new THREE.Vector3();
+    for (const [i, leg, shin, foot] of [[0, J.legL, J.shinL, J.footL], [1, J.legR, J.shinR, J.footR]] as const) {
+      to.copy(perch.feet[i]).divideScalar(DOLL_SCALE).sub(hips);
+      const { r, fold, lead } = bend(LEG, Math.hypot(to.y, to.z));
+      const swing = Math.atan2(to.z, -to.y) + lead;
+      leg.rotation.x += (-swing - leg.rotation.x) * k;
+      leg.rotation.z = Math.asin(Math.max(-0.5, Math.min(0.5, (to.x - leg.position.x) / r))) * k;
+      shin.rotation.x += (fold - shin.rotation.x) * k;
+      foot.rotation.x += (swing - fold - foot.rotation.x) * k;
+    }
+    const un = J.hips.quaternion.clone().invert();
+    for (const [i, arm, fore, side] of [[0, J.armL, J.foreL, 1], [1, J.armR, J.foreR, -1]] as const) {
+      const hold = k * this.grip[i];
+      if (hold < 0.002) continue;
+      to.copy(perch.hands[i]).divideScalar(DOLL_SCALE).sub(hips).applyQuaternion(un).sub(J.torso.position).applyQuaternion(J.torso.quaternion.clone().invert()).sub(arm.position);
+      const { fold } = bend(ARM, to.length());
+      // The arm as it is built, bent that far: where its hand is, and which side its elbow is on.
+      const hand = new THREE.Vector3(0, -ARM[0] - ARM[1] * Math.cos(fold), ARM[1] * Math.sin(fold)).normalize();
+      const aim = to.clone().normalize();
+      const basis = (u: THREE.Vector3, elbow: THREE.Vector3) => {
+        const e = elbow.addScaledVector(u, -elbow.dot(u)).normalize();
+        return new THREE.Matrix4().makeBasis(u, e, u.clone().cross(e));
+      };
+      // Elbows hang down and a little out.
+      const turn = basis(aim, new THREE.Vector3(side * 0.55, -1, -0.25)).multiply(basis(hand, new THREE.Vector3(0, -1, 0)).transpose());
+      arm.quaternion.slerp(new THREE.Quaternion().setFromRotationMatrix(turn), hold);
+      fore.rotation.x += (-fold - fore.rotation.x) * hold;
+    }
+  }
+
   /** World position between the hands, for held or offered things. */
+  /** Where a name or a speech bubble goes over somebody who is riding. */
+  ridingHead(out: THREE.Vector3) {
+    this.root.updateWorldMatrix(true, true);
+    this.joints.head.localToWorld(out.set(0, 0, 0));
+    out.y += 0.92 + this.crown;
+    return out;
+  }
   headWorld(out: THREE.Vector3) {
     return this.joints.head.localToWorld(out.set(0, 0.2, 0));
   }

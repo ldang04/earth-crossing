@@ -16,8 +16,8 @@
   .set-button { min-width: 0; }
 }
 
-/* Four round tools and the walking stick share the bottom of a narrow phone, so the tools stand two by two there. */
+/* The round tools and the walking stick share the bottom of a narrow phone, so the tools stand in rows there. rides.css says how wide. */
 @media (max-width: 460px) {
-  .tools { flex-wrap: wrap; justify-content: flex-end; width: 132px; }
+  .tools { flex-wrap: wrap; justify-content: flex-end; }
   .tools .fan { bottom: 146px; }
 }

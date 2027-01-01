@@ -16,8 +16,12 @@ export class Remote {
   yaw: number;
   y = 0;
   loaded = false;
+  /** Metres per second along the ground, and downward, as they are drawn. */
+  speed = 0;
+  falling = 0;
   arrival: Arrival | null = null;
-  private shown: number;
+  /** The way they are drawn facing. */
+  shown: number;
   /** The height `y` was last eased toward. */
   private yTo = 0;
   private samples: Sample[] = [];
@@ -89,8 +93,10 @@ export class Remote {
     this.doll.root.visible = here && (!this.arrival || this.arrival.visible);
     this.doll.root.position.set(x, this.y, z);
     this.shown += Math.atan2(Math.sin(this.yaw - this.shown), Math.cos(this.yaw - this.shown)) * (1 - Math.exp(-dt / 0.03));
-    this.doll.root.rotation.y = this.shown;
+    this.doll.root.rotation.set(0, this.shown, 0);
     this.doll.falling = falling;
+    this.speed = speed;
+    this.falling = falling;
     if (here) this.doll.update(dt, speed, this.shown);
     // The name makes room for whatever is over their head.
     this.head.set(x, this.y + 1.95 + this.doll.crown, z);

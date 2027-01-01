@@ -170,11 +170,9 @@ export class Decor {
   }
 }
 
-const portraits = new Map<PropKind, string>();
-/** Little portraits for the tray, from the same models that go in the world. Each is drawn the first time it is wanted. */
-export function propPortraits(gl: THREE.WebGLRenderer, kinds: readonly PropKind[]): ReadonlyMap<PropKind, string> {
-  const missing = kinds.filter((k) => !portraits.has(k));
-  if (!missing.length) return portraits;
+type Sitting = { object: THREE.Object3D; center: THREE.Vector3; /** How far off, how high and how far forward the lens stands. */ d: number; up: number; out: number };
+/** Little portraits for the interface, from the same models that stand in the world. */
+export function portray(gl: THREE.WebGLRenderer, sittings: Sitting[]): string[] {
   const N = 176;
   // The tray is always seen by daylight.
   const night = uniforms.uNight.value;
@@ -184,33 +182,21 @@ export function propPortraits(gl: THREE.WebGLRenderer, kinds: readonly PropKind[
   const sun = new THREE.DirectionalLight("#FFE9CC", 2.6);
   sun.position.set(-2, 4, 3);
   scene.add(sun);
-  const mesh = new THREE.Mesh(undefined, propMaterial);
-  scene.add(mesh);
   const rt = new THREE.WebGLRenderTarget(N, N, { samples: 4, type: THREE.HalfFloatType });
   const cam = new THREE.PerspectiveCamera(20, 1, 0.1, 40);
   const alpha = gl.getClearAlpha();
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = N;
   const g = canvas.getContext("2d")!;
-  for (const kind of missing) {
-    const { strung, fire, rug } = PROP_SPECS[kind];
-    const slim = strung || kind === "balloons";
-    const geometry = propGeometry(kind);
-    geometry.computeBoundingSphere();
-    const { center, radius } = geometry.boundingSphere!;
-    mesh.geometry = geometry;
-    mesh.rotation.y = strung ? 0 : 0.5;
-    mesh.clear();
-    if (fire) mesh.add(flames(kind));
-    const d = (radius / Math.sin(THREE.MathUtils.degToRad(10))) * (strung ? 0.92 : slim || kind === "telescope" || kind === "moon" || kind === "parasol" ? 1.04 : 0.86);
-    // Cloth is seen from well above, or it is only a line.
-    const up = slim ? 0.06 : rug ? 0.8 : 0.36;
-    cam.position.set(center.x, center.y + d * up, center.z + d * (rug ? 0.62 : 0.93));
+  const out = sittings.map(({ object, center, d, up, out }) => {
+    scene.add(object);
+    cam.position.set(center.x, center.y + d * up, center.z + d * out);
     cam.lookAt(center);
     gl.setRenderTarget(rt);
     gl.setClearAlpha(0);
     gl.clear();
     gl.render(scene, cam);
+    scene.remove(object);
     const px = new Uint16Array(N * N * 4);
     gl.readRenderTargetPixels(rt, 0, 0, N, N, px);
     const img = g.createImageData(N, N);
@@ -223,11 +209,33 @@ export function propPortraits(gl: THREE.WebGLRenderer, kinds: readonly PropKind[
       img.data[b + 3] = 255 * alpha;
     }
     g.putImageData(img, 0, 0);
-    portraits.set(kind, canvas.toDataURL());
-  }
+    return canvas.toDataURL();
+  });
   gl.setRenderTarget(null);
   gl.setClearAlpha(alpha);
   rt.dispose();
   uniforms.uNight.value = night;
+  return out;
+}
+
+const portraits = new Map<PropKind, string>();
+/** Everything on the tray. Each is drawn the first time it is wanted. */
+export function propPortraits(gl: THREE.WebGLRenderer, kinds: readonly PropKind[]): ReadonlyMap<PropKind, string> {
+  const missing = kinds.filter((k) => !portraits.has(k));
+  if (!missing.length) return portraits;
+  const pictures = portray(gl, missing.map((kind) => {
+    const { strung, fire, rug } = PROP_SPECS[kind];
+    const slim = strung || kind === "balloons";
+    const geometry = propGeometry(kind);
+    geometry.computeBoundingSphere();
+    const { center, radius } = geometry.boundingSphere!;
+    const object = new THREE.Mesh(geometry, propMaterial);
+    object.rotation.y = strung ? 0 : 0.5;
+    if (fire) object.add(flames(kind));
+    const d = (radius / Math.sin(THREE.MathUtils.degToRad(10))) * (strung ? 0.92 : slim || kind === "telescope" || kind === "moon" || kind === "parasol" ? 1.04 : 0.86);
+    // Cloth is seen from well above, or it is only a line.
+    return { object, center, d, up: slim ? 0.06 : rug ? 0.8 : 0.36, out: rug ? 0.62 : 0.93 };
+  }));
+  missing.forEach((kind, i) => portraits.set(kind, pictures[i]));
   return portraits;
 }
