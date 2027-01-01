@@ -1,5 +1,5 @@
 import { WORLD_VERSION } from "@somewhere/scenes";
-import type { ClientMessage, Destination, PhotoState, PlaceHit, PlayerInfo, Prop, RoomError, ServerMessage } from "@somewhere/shared";
+import type { ClientMessage, Destination, PhotoState, PlaceHit, PlayerInfo, Prop, Ride, RoomError, ServerMessage } from "@somewhere/shared";
 import type { Profile } from "../profile.ts";
 
 export type HostTrip = { kind: "host"; place: PlaceHit; destination?: string };
@@ -25,6 +25,7 @@ export type RoomView = {
   host: string;
   players: PlayerInfo[];
   props: ReadonlyMap<string, Prop>;
+  rides: ReadonlyMap<string, Ride>;
   together: boolean;
   night: boolean;
   photo: PhotoState | null;
@@ -62,7 +63,7 @@ function saveSeat(seat: { code: string; token: string } | null) {
 
 /** The connection to one room, and everything the interface needs to know about it. */
 export class RoomClient {
-  view: RoomView = { phase: "connecting", ending: null, onward: null, me: "", code: "", label: "", host: "", players: [], props: new Map(), together: true, night: false, photo: null };
+  view: RoomView = { phase: "connecting", ending: null, onward: null, me: "", code: "", label: "", host: "", players: [], props: new Map(), rides: new Map(), together: true, night: false, photo: null };
   welcome: Welcome | null = null;
   private ws: WebSocket | null = null;
   private seat: { code: string; token: string } | null = null;
@@ -153,7 +154,7 @@ export class RoomClient {
         history.replaceState(null, "", `#join=${m.code}`);
         this.set({
           phase: "open", me: m.you, code: m.code, label: m.origin.label, host: m.players.find((p) => p.host)?.id ?? "", players: m.players,
-          props: new Map(m.props.map((p) => [p.id, p])), together: m.together, night: m.night, photo: m.photo,
+          props: new Map(m.props.map((p) => [p.id, p])), rides: new Map(m.rides.map((r) => [r.id, r])), together: m.together, night: m.night, photo: m.photo,
         });
         break;
       case "error":
@@ -186,6 +187,15 @@ export class RoomClient {
         const props = new Map(v.props);
         props.delete(m.id);
         this.set({ props });
+        break;
+      }
+      case "ride":
+        this.set({ rides: new Map(v.rides).set(m.ride.id, m.ride) });
+        break;
+      case "unride": {
+        const rides = new Map(v.rides);
+        rides.delete(m.id);
+        this.set({ rides });
         break;
       }
       case "candles": {

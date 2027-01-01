@@ -48,13 +48,14 @@ The [build-a-place skill](.claude/skills/build-a-place/SKILL.md) takes it from t
 | Key | Action |
 | --- | --- |
 | `W` `A` `S` `D` or arrows | Walk |
-| `Shift` | Jog |
+| `Shift` | Jog, or ride faster |
 | Drag | Look around, from straight down to the sky |
 | Scroll or pinch | Zoom, from first person to high over the roofs |
 | `V` | Jump between near and far |
 | `L` | Mouse lock: the mouse turns the view by itself, `Esc` frees it |
 | Click or `P` | Point at something |
 | `E` | Wave, or blow out and light candles |
+| `F` | Bring out a bike, a scooter or a bike for two, or hop off. `E` hops on one that is standing nearby |
 | `G` | Pick from sixteen emotes. `1`-`9` play the first ones directly: happy, heart, surprised, blushing, sad, rain cloud, angry, sleepy, laugh |
 | `/` or `Enter` | Say something: `Enter` sends, `Esc` goes back to walking |
 | `B` | Decorate: pick a set (Birthday, Picnic, Stargazing, Camping), `1`-`5` choose, `R` rotate, `Enter` place, `Delete` put away |

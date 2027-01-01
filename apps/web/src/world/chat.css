@@ -1,7 +1,7 @@
 /* The chat field at the foot of the screen, and the bubbles over people's heads. styles.css is frozen, so these rules live here. */
 .chat {
   /* The row of round buttons at the right, which the field keeps clear of on both sides to stay in the middle. */
-  --beside: 276px;
+  --beside: 348px;
   --rest: 38px;
   position: absolute; z-index: 2; left: 50%; bottom: max(var(--rest), calc(var(--up, 0px) + 10px)); transform: translateX(-50%);
   display: flex; align-items: center; width: min(520px, calc(100% - 2 * (var(--beside) + 34px))); height: 52px; border-radius: 26px;
@@ -50,7 +50,11 @@
   .hud:has(.chat):has(.coach, .chat-note:not(:empty)) .reach { bottom: 170px; }
   .chat-note { bottom: calc(100% + 28px); }
 }
-/* A phone, where the credits run to three lines and the buttons stand two by two. */
+/* A small phone held sideways: the buttons stand in two rows, so that there is still room to type. */
+@media (max-width: 800px) and (max-height: 560px) and (min-width: 600px) {
+  .hud:has(.stick) .chat { --beside: 204px; }
+}
+/* A phone, where the credits run to three lines and the buttons stand in two rows. */
 @media (max-width: 460px) {
   .chat { --rest: 52px; height: 48px; }
   .chat-mark { width: 44px; }

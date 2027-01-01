@@ -259,7 +259,7 @@ test("the field keeps clear of everything else at every size", async ({ browser 
   await expect(a.locator(".coach")).toBeVisible();
   // The last two are 1366 x 768 and 1920 x 1080 at double zoom.
   for (const [w, h] of [[1366, 768], [1920, 1080], [1101, 700], [1024, 768], [683, 384], [960, 540]] as const) await clear(a, w, h);
-  for (const [w, h] of [[390, 844], [360, 740], [820, 1180], [1180, 820], [844, 390]] as const) await clear(b, w, h);
+  for (const [w, h] of [[390, 844], [360, 740], [820, 1180], [1180, 820], [844, 390], [667, 375], [520, 800]] as const) await clear(b, w, h);
 
   // A phone's keyboard slides over the page without resizing it.
   await b.setViewportSize({ width: 390, height: 844 });

@@ -1,15 +1,15 @@
 import * as THREE from "three";
 import {
-  PROP_SPECS, REFUSALS, TICK, TABLE_TOP, chunkCoord, chunkKey, findSpawn, judge, pointInRing, quantizeInput, solidCircles, span, standing, stepMovement, worldPose,
-  type Arrival as Arrivals, type AvatarSpec, type EmoteKind, type MoveInput, type MoveState, type Prop, type PropKind, type RoadSample, type ServerMessage, type Shot, type Verdict,
+  PROP_SPECS, REFUSALS, RIDES, RIDE_REACH, TICK, TABLE_TOP, chunkCoord, chunkKey, findSpawn, judge, parkedCircles, pointInRing, quantizeInput, seatOf, solidCircles, span, standing, stepMovement, worldPose,
+  type Arrival as Arrivals, type AvatarSpec, type EmoteKind, type MoveInput, type MoveState, type Prop, type PropKind, type Ride, type RideKind, type RoadSample, type ServerMessage, type Shot, type Verdict,
 } from "@somewhere/shared";
-import { Doll } from "../doll/Doll.ts";
+import { Doll, type Perch } from "../doll/Doll.ts";
 import { prepare } from "../doll/emoteProps.ts";
 import type { RoomClient, Welcome } from "../net/RoomClient.ts";
 import { BLUR, develop, frameShare, scaleFov, tripod, type Postcard } from "../photo/postcard.ts";
 import { Bubbles } from "../ui/Bubbles.ts";
 import { Markers, type Mark } from "../ui/Markers.ts";
-import { sound } from "../ui/sound.ts";
+import { sound, type Footing } from "../ui/sound.ts";
 import { footing } from "./footing.ts";
 import { CameraRig } from "./CameraRig.ts";
 import { Decor } from "./Decor.ts";
@@ -17,12 +17,19 @@ import { Diorama } from "./Diorama.ts";
 import { Arrival, Effects, calm } from "./Effects.ts";
 import { Pipeline, type Look } from "./Pipeline.ts";
 import { Remote } from "./Remote.ts";
+import type { Riding } from "./RidePicker.tsx";
+import { Rides, type Anchor } from "./Rides.ts";
 import { Veil } from "./Veil.ts";
 import { readMove } from "./input.ts";
 import { ChunkStreamer } from "./streaming.ts";
 
 /** Friends further off than this, in metres, walk without a sound. */
 const EARSHOT = 14;
+/** Rides come and go much faster, so they are heard from a little further off. */
+const ROLLING = 24;
+/** A friend is drawn a moment late, so what they get on or off is as well. Getting on waits until they are beside it. */
+const BOARDING = 230;
+const ALIGHTING = 90;
 
 export type GameEvents = {
   onReady(info: { sparse: boolean; snapped: boolean }): void;
@@ -67,6 +74,7 @@ export class Game {
   readonly look: Look = { blur: 0.5, focus: 8, filter: 0 };
   readonly effects = new Effects();
   readonly decor = new Decor();
+  readonly rides = new Rides();
   readonly remotes = new Map<string, Remote>();
   readonly streamer: ChunkStreamer;
   readonly diorama: Diorama;
@@ -96,7 +104,7 @@ export class Game {
   private arrival: Arrival | null = null;
   private asked = false;
   private solids: Array<[number, number, number]> = [];
-  private solidsOf: ReadonlyMap<string, Prop> | null = null;
+  private solidsOf: [ReadonlyMap<string, Prop>, ReadonlyMap<string, Ride>] | null = null;
   private pings: Array<{ id: string; at: THREE.Vector3; text: string; until: number }> = [];
   private stand = tripod();
   private stopHearing: () => void;
@@ -112,7 +120,7 @@ export class Game {
     this.doll = new Doll(avatar);
     this.veil = new Veil(this.doll.root);
     this.doll.root.visible = false;
-    this.scene.add(this.doll.root, this.effects.root, this.decor.root, this.stand.group);
+    this.scene.add(this.doll.root, this.effects.root, this.decor.root, this.rides.root, this.stand.group);
     this.streamer = new ChunkStreamer(welcome.origin, welcome.pins);
     this.diorama = new Diorama(this.streamer);
     this.scene.add(this.diorama.root);
@@ -122,6 +130,7 @@ export class Game {
     this.prev = { ...at };
     this.stopHearing = room.hear((m) => this.hear(m));
     this.syncPlayers();
+    this.shownRides = new Map(room.view.rides);
     this.dusk = welcome.night ? 1 : 0;
     this.diorama.night.set(this.dusk);
   }
@@ -143,6 +152,8 @@ export class Game {
         this.sent = [];
         this.runs = [];
         this.asked = false;
+        this.later = [];
+        this.shownRides = new Map(this.room.view.rides);
         if (m.state && this.ready) this.settle(m.state);
         this.syncPlayers();
         return;
@@ -166,8 +177,15 @@ export class Game {
         this.sent = [];
         this.runs = [];
         if (m.arrive && !this.ready) this.begin(m.s, true, false);
-        else this.settle(m.s);
+        else {
+          this.settle(m.s);
+          // Climbing on is a hop, and the ride itself stays where it is.
+          if (this.seat()) this.slip = { x: 0, z: 0 };
+        }
         return;
+      case "ride":
+      case "unride":
+        return this.board(m);
       case "ack":
         return this.reconcile(m.e, m.seq, m.s);
       case "snap":
@@ -220,6 +238,102 @@ export class Game {
         return;
       }
     }
+  }
+
+  // Rides
+
+  /** The rides as they are drawn, which is a moment behind the room when it is a friend who gets on or off. */
+  private shownRides: Map<string, Ride>;
+  private later: Array<{ at: number; id: string; ride: Ride | null }> = [];
+  private nearRide: Ride | null = null;
+  private toldRide = "";
+  /** Hears what we ride, and what there is to climb onto right here. */
+  onRide: ((ride: Riding) => void) | null = null;
+
+  private seat() {
+    return seatOf(this.room.view.rides.values(), this.room.view.me);
+  }
+  /** What we are steering, if anything. */
+  private steers() {
+    const at = this.seat();
+    return at?.seat === 0 ? RIDES[at.ride.kind] : null;
+  }
+  private board(m: Extract<ServerMessage, { t: "ride" | "unride" }>) {
+    const { me } = this.room.view;
+    const ride = m.t === "ride" ? m.ride : null;
+    const id = ride ? ride.id : (m as { id: string }).id;
+    const waiting = this.later.filter((l) => l.id === id);
+    const before = waiting.length ? waiting[waiting.length - 1].ride : this.shownRides.get(id);
+    const on = Boolean(ride?.riders.includes(me));
+    const ours = on || Boolean(before?.riders.includes(me));
+    const boarding = ride?.riders.some((r) => r && !before?.riders.includes(r));
+    const at = ours ? 0 : Math.max(performance.now() + (boarding ? BOARDING : ALIGHTING), ...waiting.map((l) => l.at));
+    if (ours) this.later = this.later.filter((l) => l.id !== id);
+    this.later.push({ at, id, ride });
+  }
+  private turnout() {
+    const now = performance.now();
+    const due = this.later.filter((l) => l.at <= now);
+    if (!due.length) return;
+    this.later = this.later.filter((l) => l.at > now);
+    for (const { id, ride } of due) {
+      const before = this.shownRides.get(id)?.riders ?? [];
+      if (this.ready && ride?.riders.some((r) => r && !before.includes(r))) {
+        const loud = ride.riders.includes(this.room.view.me) ? 1 : 0.6 * this.nearness(ride.x, ride.z);
+        if (loud > 0.02) sound.bell(loud, ride.kind !== "scooter");
+      }
+      if (ride) this.shownRides.set(id, ride);
+      else this.shownRides.delete(id);
+    }
+  }
+  /** 1 right here, down to nothing where a ride can no longer be heard. */
+  private nearness(x: number, z: number) {
+    return Math.max(0, 1 - Math.hypot(x - this.state.x, z - this.state.z) / ROLLING) ** 2;
+  }
+  /** What each ride rolls on, looked up a few times a second. */
+  private beds = new Map<string, { on: Footing; until: number }>();
+  private hum() {
+    const now = performance.now();
+    for (const id of this.beds.keys()) if (!this.shownRides.has(id)) this.beds.delete(id);
+    for (const { ride, x, z, speed, aloft } of this.rides.rolling()) {
+      const loud = ride.riders.includes(this.room.view.me) ? 1 : 0.7 * this.nearness(x, z);
+      if (loud < 0.01) continue;
+      let bed = this.beds.get(ride.id);
+      if (!bed || bed.until < now) this.beds.set(ride.id, (bed = { on: footing(x, z, this.streamer), until: now + 180 }));
+      sound.roll(ride.id, aloft ? "air" : bed.on, speed, ride.kind === "scooter", loud);
+    }
+  }
+  callRide(kind: RideKind) {
+    if (!this.ready || this.room.view.phase !== "open") return;
+    this.room.send({ t: "ride", act: "call", kind });
+  }
+  hopOff() {
+    // In the air the room remembers, and lets us off as we land.
+    this.room.send({ t: "ride", act: "off" });
+  }
+  putRideAway() {
+    this.room.send({ t: "ride", act: "away" });
+  }
+  private hail() {
+    const { rides, me } = this.room.view;
+    const on = this.seat()?.ride ?? null;
+    let near: Ride | null = null;
+    let best = RIDE_REACH;
+    if (!on && this.state.vy === 0) for (const r of rides.values()) {
+      if (!r.riders.includes(null)) continue;
+      const at = this.remotes.get(r.riders[0] ?? "") ?? r;
+      const d = Math.hypot(at.x - this.state.x, at.z - this.state.z);
+      if (d >= best || Math.abs(this.streamer.collision.height(at.x, at.z) - this.y) > 1.5) continue;
+      best = d;
+      near = r;
+    }
+    this.nearRide = near;
+    const mine = [...rides.values()].some((r) => r.by === me && r.riders.every((x) => x === null));
+    const told = { on: on?.kind ?? null, near: near?.kind ?? null, behind: Boolean(near?.riders[0]), mine };
+    const key = JSON.stringify(told);
+    if (key === this.toldRide || !this.onRide) return;
+    this.toldRide = key;
+    this.onRide(told);
   }
 
   private syncPlayers() {
@@ -316,8 +430,9 @@ export class Game {
     if (mine && span(mine.x - s.x, mine.z - s.z, mine.y - s.y) < 0.02) return;
     this.corrections++;
     const next = { ...s };
+    const ride = this.steers();
     const replay = (runs: Run[]) => {
-      for (const [mx, mz, jog, n] of runs) for (let k = 0; k < n; k++) stepMovement(next, { mx: mx / 127, mz: mz / 127, jog: jog === 1 }, this.streamer.collision, this.solids);
+      for (const [mx, mz, jog, n] of runs) for (let k = 0; k < n; k++) stepMovement(next, { mx: mx / 127, mz: mz / 127, jog: jog === 1 }, this.streamer.collision, this.solids, ride);
     };
     for (const m of this.sent) {
       replay(m.runs);
@@ -409,7 +524,9 @@ export class Game {
     const z = near.reduce((s, r) => s + r.z, this.state.z) / n;
     const spread = near.reduce((s, r) => Math.max(s, Math.hypot(r.x - x, r.z - z)), 0);
     const y = near.reduce((s, r) => s + r.y, this.y) / n;
-    this.rig.frame(new THREE.Vector3(x, y, z), this.state.yaw + Math.PI, 0.78 + spread * 0.13);
+    // A ride is nothing but a wheel from the front, and would hide whoever sits behind.
+    const riding = this.seat() !== null;
+    this.rig.frame(new THREE.Vector3(x, y, z), this.state.yaw + Math.PI + (riding ? 0.95 : 0), 0.78 + spread * 0.13 + (riding ? 0.16 : 0));
     this.framing = true;
     this.release();
     this.lastShot = "";
@@ -498,15 +615,26 @@ export class Game {
     const { shot } = m.photo;
     const eye = new THREE.Vector3(shot.x, shot.y, shot.z);
     const cast = new Map(m.p.map((p) => [p[0], p]));
+    this.turnout();
+    this.rides.pose(this.shownRides, (id) => {
+      const p = cast.get(id);
+      const r = this.remotes.get(id);
+      const doll = id === this.room.view.me ? this.doll : r?.doll;
+      if (p && doll) return { doll, x: p[1], z: p[2], yaw: p[3], speed: 0, y: p[6], falling: -p[7], shown: true };
+      // Somebody who rides through the background without being in the picture leaves only the ride.
+      return r ? { doll: r.doll, x: r.x, z: r.z, yaw: r.yaw, speed: 0, y: r.y, falling: 0, shown: r.loaded } : doll ? { doll, x: this.state.x, z: this.state.z, yaw: this.state.yaw, speed: 0, y: this.y, falling: 0, shown: true } : null;
+    }, this.streamer.collision);
     const dolls: Array<[string, Doll]> = [[this.room.view.me, this.doll], ...[...this.remotes].map(([id, r]) => [id, r.doll] as [string, Doll])];
     for (const [id, doll] of dolls) {
       const p = cast.get(id);
       doll.root.visible = Boolean(p);
       if (!p) continue;
       const [, x, z, yaw, pose, speed, y, vy] = p;
-      doll.root.position.set(x, y, z);
       doll.falling = -vy;
-      doll.root.rotation.y = yaw;
+      if (!seatOf(this.shownRides.values(), id)) {
+        doll.root.position.set(x, y, z);
+        doll.root.rotation.set(0, yaw, 0);
+      }
       doll.root.updateMatrixWorld(true);
       doll.glance = company(id, m.p.map(([q, qx, qz, , , , qy]) => [q, qx, qy, qz]));
       doll.strike(pose, yaw, speed, m.now / 1000);
@@ -518,7 +646,7 @@ export class Game {
       this.dusk = this.room.view.night ? 1 : 0;
       this.diorama.night.set(this.dusk);
       this.diorama.lampsAt = null;
-      this.diorama.glows = this.decor.lights();
+      this.diorama.glows = [...this.decor.lights(), ...this.rides.lights()];
       this.diorama.compose(new THREE.Vector3(shot.tx, shot.ty, shot.tz), eye, m.now);
       this.events.onPostcard(await develop(this.gl, this.scene, shot, this.room.view.label, window.matchMedia("(pointer: coarse)").matches));
     } catch {
@@ -595,7 +723,11 @@ export class Game {
   /** The candles or the campfire, when one is within reach. */
   interact(): boolean {
     const cake = this.reach && this.room.view.props.get(this.reach.id);
-    if (!cake) return false;
+    if (!cake) {
+      if (!this.nearRide) return false;
+      this.room.send({ t: "ride", act: "on", id: this.nearRide.id });
+      return true;
+    }
     const [x, , z] = this.at(cake, 0);
     this.face = Math.atan2(x - this.state.x, z - this.state.z);
     const breath = cake.kind === "cake" && cake.lit;
@@ -686,6 +818,8 @@ export class Game {
   /** Purely visual turn, dropped with the next step. */
   private face: number | null = null;
   private shownYaw = 0;
+  /** Where each rider's hands and feet belong, from the last frame. */
+  private perches = new Map<string, Perch>();
 
   frame(rawDt: number) {
     if (this.dead) return;
@@ -697,10 +831,23 @@ export class Game {
       this.trySpawn();
       if (!this.ready) return;
     }
-    if (room.view.props !== this.solidsOf) {
-      this.solidsOf = room.view.props;
-      this.solids = solidCircles(this.solidsOf);
+    const { props, rides, me } = room.view;
+    if (props !== this.solidsOf?.[0] || rides !== this.solidsOf[1]) {
+      this.solidsOf = [props, rides];
+      this.solids = [...solidCircles(props), ...parkedCircles(rides.values())];
     }
+    const was = new Map([[me, this.doll.root.position.clone()], ...[...this.remotes].map(([id, r]) => [id, r.doll.root.position.clone()] as [string, THREE.Vector3])]);
+    this.turnout();
+    for (const [id, r] of this.remotes) {
+      // Worked out by the ride last frame, so hands and feet are already on it.
+      r.doll.perch = this.perches.get(id) ?? null;
+      r.update(dt, room.now(), streamer.collision);
+    }
+    const seat = this.seat();
+    const ride = this.steers();
+    /** Whoever is taking us along, when we sit behind. */
+    const driver = seat && seat.seat > 0 ? this.remotes.get(seat.ride.riders[0] ?? "") : null;
+    this.doll.perch = this.perches.get(me) ?? null;
 
     const connected = room.view.phase === "open";
     const walking = connected && (!this.arrival || this.arrival.free);
@@ -711,6 +858,8 @@ export class Game {
     this.acc += dt;
     while (this.acc >= TICK) {
       this.acc -= TICK;
+      // Sitting behind, we go where the driver goes.
+      if (seat && seat.seat > 0) continue;
       this.prev = { ...this.state };
       const { vx, vz, vy } = this.state;
       const moving = input.mx !== 0 || input.mz !== 0 || vx !== 0 || vz !== 0;
@@ -718,11 +867,19 @@ export class Game {
       if (vy !== 0 || (moving && connected)) {
         // Standing still changes nothing, so those ticks are never sent.
         this.face = null;
-        stepMovement(this.state, input, streamer.collision, this.solids);
+        stepMovement(this.state, input, streamer.collision, this.solids, ride);
         if (connected) this.record(input);
       }
       if (++this.ticks >= 3) this.flush();
     }
+    if (driver?.loaded) {
+      const { x, z, shown: yaw, speed, y, falling } = driver;
+      this.state = { x, z, yaw, vx: Math.sin(yaw) * speed, vz: Math.cos(yaw) * speed, y, vy: -falling || 0 };
+      this.prev = { ...this.state };
+      this.slip = { x: 0, z: 0 };
+    }
+    // Nobody spins a bicycle round to show their face.
+    if (seat) this.face = null;
     const { state, prev } = this;
     const a = this.acc / TICK;
     const ease = Math.exp(-dt / 0.09);
@@ -733,7 +890,7 @@ export class Game {
     let speed = Math.hypot(state.vx, state.vz);
     const turn = Math.atan2(Math.sin(state.yaw - prev.yaw), Math.cos(state.yaw - prev.yaw));
     // Behind the doll's own eyes, or with the mouse locked, it faces where you look.
-    const wantYaw = rig.locked || rig.first ? rig.yaw : (this.face ?? prev.yaw + turn * a);
+    const wantYaw = !seat && (rig.locked || rig.first) ? rig.yaw : (this.face ?? prev.yaw + turn * a);
     const dy = Math.atan2(Math.sin(wantYaw - this.shownYaw), Math.cos(wantYaw - this.shownYaw));
     this.shownYaw += dy * (this.face === null ? 1 - Math.exp(-dt / 0.02) : 1 - Math.exp(-dt / 0.1));
     if (this.arrival) {
@@ -752,16 +909,33 @@ export class Game {
     this.yTo = to;
     this.y += (to - this.y) * (1 - Math.exp(-dt / 0.045));
     this.doll.root.position.set(x, this.y, z);
-    this.doll.root.rotation.y = this.shownYaw;
+    this.doll.root.rotation.set(0, this.shownYaw, 0);
     this.doll.falling = -state.vy;
     this.doll.update(dt, speed, this.shownYaw);
+    const mine: Anchor = { doll: this.doll, x, y: this.y, z, yaw: this.shownYaw, speed, falling: -state.vy, shown: this.doll.root.visible };
+    this.rides.update(dt, this.shownRides, (id) => {
+      const r = this.remotes.get(id);
+      return id === me ? mine : r ? { doll: r.doll, x: r.x, y: r.y, z: r.z, yaw: r.shown, speed: r.speed, falling: r.falling, shown: r.loaded } : null;
+    }, was, streamer.collision, (at) => this.effects.confetti(at.x, at.y + 0.5, at.z, 12, 0.4));
+    this.hum();
+    this.perches.clear();
+    for (const { riders } of this.shownRides.values()) for (const id of riders) {
+      const r = this.remotes.get(id ?? "");
+      const doll = id === me ? this.doll : r?.doll;
+      if (!id || !doll?.perch) continue;
+      this.perches.set(id, doll.perch);
+      if (!r) continue;
+      // Somebody on a back seat is where the ride is, and not where the room last counted them.
+      ({ x: r.x, z: r.z } = doll.root.position);
+      doll.ridingHead(r.head);
+    }
+    if (this.perches.has(me)) ({ x, z } = this.doll.root.position);
     this.touchdown(this.doll, x, this.y, z, true);
     this.footfall(this.doll, x, z, 1);
 
     let friend: Remote | null = null;
     let near = 4.5;
     for (const r of this.remotes.values()) {
-      r.update(dt, room.now(), streamer.collision);
       this.touchdown(r.doll, r.x, r.y, r.z, false);
       const d = Math.hypot(r.x - x, r.z - z);
       if (r.loaded && d < EARSHOT) this.footfall(r.doll, r.x, r.z, 0.7 * (1 - d / EARSHOT) ** 2);
@@ -780,8 +954,9 @@ export class Game {
     const focus = new THREE.Vector3(x, this.y + 0.85, z);
     this.effects.update(dt);
     this.decorate(dt);
+    this.hail();
     this.turnSky(dt);
-    diorama.glows = this.decor.lights();
+    diorama.glows = [...this.decor.lights(), ...this.rides.lights()];
     diorama.lampsAt = posing ? this.aimPoint(focus) : null;
     this.veil.set(posing ? 0 : rig.veil);
     this.doll.bare = !posing && rig.veil > 0.5;
@@ -855,8 +1030,8 @@ export class Game {
     }
     this.markers.update(marks, this.camera);
     const heads = [...this.remotes.values()].map((r) => ({ id: r.id, at: r.head, tall: r.head.y - r.y, inside: false }));
-    const tall = 1.95 + this.doll.crown;
-    heads.push({ id: this.room.view.me, at: new THREE.Vector3(x, this.y + tall, z), tall, inside: this.rig.veil > 0.5 });
+    const top = this.doll.perch ? this.doll.ridingHead(new THREE.Vector3()) : new THREE.Vector3(x, this.y + 1.95 + this.doll.crown, z);
+    heads.push({ id: this.room.view.me, at: top, tall: top.y - this.y, inside: this.rig.veil > 0.5 });
     this.bubbles.update(heads, this.camera, this.markers);
   }
 
@@ -879,6 +1054,7 @@ export class Game {
     for (const r of this.remotes.values()) r.doll.dispose();
     this.effects.dispose();
     this.decor.dispose();
+    this.rides.dispose();
     this.stand.dispose();
     this.streamer.dispose();
     this.diorama.dispose();
