@@ -5,7 +5,7 @@ import { CATALOG, DESTINATIONS, FAMILIES, SEARCH_PLACEHOLDER, launcherPlaces, ma
 describe("destination catalog", () => {
   it("speaks with one voice", () => {
     expect(CATALOG.schemaVersion).toBe(4);
-    expect(CATALOG.brand).toBe("Earth Crossing");
+    expect(CATALOG.brand).toBe("Planet Crossing");
     expect(SEARCH_PLACEHOLDER).toBe("Where do you want to go?");
   });
 

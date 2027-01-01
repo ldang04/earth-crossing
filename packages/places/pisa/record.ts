@@ -104,5 +104,5 @@ export const record: LandmarkRecord = {
     ...cathedral,
     ...baptistery,
   ],
-  credits: ["© OpenStreetMap contributors (plans, storey heights)", "Modelled for Earth Crossing"],
+  credits: ["© OpenStreetMap contributors (plans, storey heights)", "Modelled for Planet Crossing"],
 };

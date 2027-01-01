@@ -1,11 +1,17 @@
 {
+  // The name it was first published under. Visitors never see it, and a new one would be a second Worker.
   "name": "planet-crossing",
   "main": "worker.js",
   "compatibility_date": "2026-12-29",
   "workers_dev": false,
   "preview_urls": false,
-  // Another Worker owns *.warrensandbox.fyi. This more specific route takes one name back.
-  "routes": [{ "pattern": "planet-crossing.warrensandbox.fyi/*", "zone_name": "warrensandbox.fyi" }],
+  // On warrensandbox.fyi, another Worker owns *.warrensandbox.fyi. This more specific route takes one name back.
+  // The last two only send people on to the first; see worker.js.
+  "routes": [
+    { "pattern": "planetcrossing.xyz/*", "zone_name": "planetcrossing.xyz" },
+    { "pattern": "www.planetcrossing.xyz/*", "zone_name": "planetcrossing.xyz" },
+    { "pattern": "planet-crossing.warrensandbox.fyi/*", "zone_name": "warrensandbox.fyi" }
+  ],
   // No request logs: they would hold what people search for.
   "observability": { "enabled": false },
   "assets": { "directory": "../apps/web/dist", "binding": "ASSETS", "run_worker_first": ["/", "/api/*", "/ws"] }

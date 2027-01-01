@@ -42,10 +42,10 @@ export async function develop(gl: THREE.WebGLRenderer, scene: THREE.Scene, shot:
   }
   const blob = await new Promise<Blob | null>((ok) => picture!.toBlob(ok, "image/png"));
   if (!blob) throw new Error("no picture");
-  const slug = label.normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "earth-crossing";
+  const slug = label.normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "planet-crossing";
   const now = new Date();
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
-  return { url: URL.createObjectURL(blob), width: w, height: h, name: `earth-crossing-${slug}-${day}.png` };
+  return { url: URL.createObjectURL(blob), width: w, height: h, name: `planet-crossing-${slug}-${day}.png` };
 }
 
 function expose(gl: THREE.WebGLRenderer, scene: THREE.Scene, shot: Shot, w: number, h: number): HTMLCanvasElement | null {
