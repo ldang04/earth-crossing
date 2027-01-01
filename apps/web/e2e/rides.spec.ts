@@ -191,7 +191,11 @@ test("a ride is heard softly while it rolls, by a friend as well, and never afte
   await a.keyboard.up("w");
   await a.keyboard.up("Shift");
   const bike = await ride("1", Math.PI / 2);
-  const scooter = await ride("2", -Math.PI / 2);
+  // How close they pass depends on how quick the machine is, so it may take another go past.
+  const past = () => ask<number>(a, `Math.atan2(${FRIEND}.x - __game.state.x, ${FRIEND}.z - __game.state.z)`);
+  for (let i = 0; i < 4 && !bike.theirs.rms; i++) bike.theirs = (await ride("1", await past())).theirs;
+  const scooter = await ride("2", await past());
+  for (let i = 0; i < 4 && !scooter.theirs.rms; i++) scooter.theirs = (await ride("2", await past())).theirs;
   console.log("heard |", JSON.stringify({ feet, bike, scooter }));
   for (const { mine, theirs } of [bike, scooter]) {
     expect(mine.rms).toBeGreaterThan(5e-4);

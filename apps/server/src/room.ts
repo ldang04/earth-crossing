@@ -19,6 +19,7 @@ const STILL = { mx: 0, mz: 0, jog: false };
 const LONGEST = 120 / TICK;
 
 export type Send = (m: ServerMessage) => void;
+type RideAsk = Extract<ClientMessage, { t: "ride" }>;
 type Runs = Extract<ClientMessage, { t: "move" }>["runs"];
 
 type Player = {
@@ -43,6 +44,8 @@ type Player = {
   emoteAt: number;
   /** Getting on and off: as quick as anybody can press, and no quicker. */
   hops: Bucket;
+  /** What they asked for while they were in the air, or not yet standing here. */
+  wish: RideAsk | null;
   /** A few messages at once, then about one a second. */
   talk: Bucket;
 };
@@ -104,7 +107,7 @@ export class Room {
   join(name: unknown, avatar: unknown, send: Send): string {
     const p: Player = {
       id: id(), token: id(18), name: sanitizeName(name), avatar: sanitizeAvatar(avatar), send, joinedAt: this.now(), leftAt: 0, here: false, proposal: null,
-      s: { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, y: 0, vy: 0 }, epoch: 0, queue: [], budget: 0, heardAt: 0, pose: null, emoteAt: 0, hops: new Bucket(6, 3, this.now), talk: new Bucket(4, 1, this.now),
+      s: { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, y: 0, vy: 0 }, epoch: 0, queue: [], budget: 0, heardAt: 0, pose: null, emoteAt: 0, hops: new Bucket(6, 3, this.now), wish: null, talk: new Bucket(4, 1, this.now),
     };
     this.players.set(p.id, p);
     if (!this.host) this.host = p.id;
@@ -124,7 +127,7 @@ export class Room {
     from.players.clear();
     for (const p of everyone) {
       const { send } = p;
-      this.players.set(p.id, { ...p, send: null, leftAt: send ? this.now() : p.leftAt, here: false, proposal: null, s: { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, y: 0, vy: 0 }, epoch: 0, queue: [], budget: 0, heardAt: 0, pose: null });
+      this.players.set(p.id, { ...p, send: null, leftAt: send ? this.now() : p.leftAt, here: false, proposal: null, s: { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, y: 0, vy: 0 }, epoch: 0, queue: [], budget: 0, heardAt: 0, pose: null, wish: null });
       send?.({ t: "travel", label: this.origin.label });
     }
     this.want();
@@ -165,6 +168,7 @@ export class Room {
     p.send = null;
     p.leftAt = this.now();
     p.queue = [];
+    p.wish = null;
     this.alight(p);
     this.all({ t: "online", id: p.id, online: false });
     this.unphoto(p);
@@ -349,9 +353,14 @@ export class Room {
     this.reseat(p, driver ? driver.s : standing(this.world, ride.x, ride.z, ride.yaw));
   }
 
-  private onRide(p: Player, m: Extract<ClientMessage, { t: "ride" }>) {
-    // Nobody changes horses in mid-air.
-    if (!p.here || p.s.vy !== 0 || !p.hops.take()) return;
+  /** Nobody changes horses in mid-air, or before their street is here. They do as soon as they can. */
+  private grant(p: Player) {
+    const m = p.wish;
+    if (!m || !p.here || p.s.vy !== 0 || !this.ready(p.s.x, p.s.z)) return;
+    p.wish = null;
+    this.onRide(p, m);
+  }
+  private onRide(p: Player, m: RideAsk) {
     const at = seatOf(this.rides.values(), p.id);
     if (m.act === "off") {
       if (!at) return;
@@ -417,6 +426,8 @@ export class Room {
         if (p && driver) p.s = { ...driver.s };
       }
     }
+    // Whatever was walked before they asked comes first.
+    for (const p of this.players.values()) if (!p.queue.length) this.grant(p);
     if (this.photo?.countAt && now >= this.photo.countAt) this.shutter();
     if (now - this.lastSnap >= SNAP_MS - 5 && this.players.size > 1) {
       this.lastSnap = now;
@@ -521,7 +532,9 @@ export class Room {
         return;
       }
       case "ride":
-        return this.onRide(p, m);
+        if (!p.hops.take()) return;
+        p.wish = m;
+        return this.grant(p);
       case "together":
         if (p.id !== this.host) return;
         this.together = m.on === true;

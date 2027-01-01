@@ -465,6 +465,22 @@ describe("room", () => {
       expect(state(room, b.id).z).toBeGreaterThan(from + 3);
     });
 
+    it("remembers what was asked for in the air, or before there was ground to stand on", async () => {
+      const { room, join, run } = setup();
+      const a = join("Ann");
+      room.handle(a.id, { t: "ready", x: 5, z: 5, yaw: 0 });
+      room.handle(a.id, { t: "ride", act: "call", kind: "bike" });
+      expect(room.rides.size).toBe(0);
+      await run(200);
+      expect(only(room).riders).toEqual([a.id]);
+      Object.assign(state(room, a.id), { y: 3, vy: -1 });
+      room.handle(a.id, { t: "ride", act: "off" });
+      expect(only(room).riders).toEqual([a.id]);
+      await run(3000);
+      expect(state(room, a.id)).toMatchObject({ y: 0, vy: 0 });
+      expect(only(room).riders).toEqual([null]);
+    });
+
     it("refuses what is out of reach, full or nonsense, and folds up after whoever leaves", async () => {
       const { room, run, a, b } = await pair();
       room.handle(a.id, { t: "ride", act: "call", kind: "rocket" as "bike" });

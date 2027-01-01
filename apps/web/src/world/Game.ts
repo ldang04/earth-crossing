@@ -305,11 +305,11 @@ export class Game {
   }
   callRide(kind: RideKind) {
     if (!this.ready || this.room.view.phase !== "open") return;
-    if (this.state.vy !== 0) return this.events.onSay("Land first, then hop on.");
     this.room.send({ t: "ride", act: "call", kind });
   }
   hopOff() {
-    if (this.state.vy === 0) this.room.send({ t: "ride", act: "off" });
+    // In the air the room remembers, and lets us off as we land.
+    this.room.send({ t: "ride", act: "off" });
   }
   putRideAway() {
     this.room.send({ t: "ride", act: "away" });
