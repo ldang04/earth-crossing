@@ -170,5 +170,5 @@ export const record: LandmarkRecord = {
     ...outerWall, ...secondWall, ...seating, ...gates, ...arena, ...triumph, ...footings,
     { shape: "terrace", from: [-40, 120], to: [-27, 136.5], y0: -1, y1: 1.5, side: TUFA, top: TUFA, walk: false, beds: [{ from: [-38.6, 121.4], to: [-28.4, 135] }] },
   ],
-  credits: ["© OpenStreetMap contributors (plan, bearing, surviving extent)", "Modelled for Earth Crossing from published dimensions"],
+  credits: ["© OpenStreetMap contributors (plan, bearing, surviving extent)", "Modelled for Planet Crossing from published dimensions"],
 };

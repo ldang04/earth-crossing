@@ -225,5 +225,5 @@ export const record: LandmarkRecord = {
     ...garden,
     ...gate,
   ],
-  credits: ["© OpenStreetMap contributors (plans and heights)", "Modelled for Earth Crossing from published dimensions"],
+  credits: ["© OpenStreetMap contributors (plans and heights)", "Modelled for Planet Crossing from published dimensions"],
 };

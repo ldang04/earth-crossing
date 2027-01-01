@@ -14,7 +14,7 @@ type Props = {
   notice: string | null;
 };
 
-/** The opening screen: the doll studio on the left, the Earth Crossing launcher on the right. */
+/** The opening screen: the doll studio on the left, the Planet Crossing launcher on the right. */
 export function Entry({ profile, onProfile, onHost, onVisit, onJoin, code, notice }: Props) {
   // On a phone the studio starts folded to a preview; one tap opens the full dressing room.
   const [open, setOpen] = useState(false);

@@ -359,5 +359,5 @@ export const record: LandmarkRecord = {
     ...cathedral, ...mausoleum, ...platform, ...stand(50, 90), ...stand(91, 131), ...stand(186, 226), ...stand(227, 267),
     spruces(44, 134, 11, 7.5), spruces(188, 298, 11, 7.5),
   ],
-  credits: ["© OpenStreetMap contributors (plans and heights)", "Modelled for Earth Crossing from published dimensions"],
+  credits: ["© OpenStreetMap contributors (plans and heights)", "Modelled for Planet Crossing from published dimensions"],
 };

@@ -1,7 +1,7 @@
 # The way from Cloudflare to the room server on this machine. Its key is in ~/.cloudflared and never in the repo.
 tunnel: e85fddb2-1bc4-4776-98a4-dd1767db8cca
 ingress:
-  - hostname: earthcrossing.xyz
+  - hostname: planetcrossing.xyz
     path: ^/(api/|ws$)
     service: http://127.0.0.1:8790
   - service: http_status:404

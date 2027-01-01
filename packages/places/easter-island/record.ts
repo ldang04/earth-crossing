@@ -108,5 +108,5 @@ export const record: LandmarkRecord = {
     { shape: "scatter", ring: [[-80, 18], [-26, 17], [-34, 30], [-80, 36]], y: 0, count: 26, size: [0.2, 0.95], skin: { color: "#7B7264", finish: "rock" }, seed: 72 },
     { shape: "scatter", ring: [[34, 17], [84, 17], [84, 38], [42, 30]], y: 0, count: 24, size: [0.2, 1], skin: { color: "#7B7264", finish: "rock" }, seed: 73 },
   ],
-  credits: ["© OpenStreetMap contributors (platform outline)", "Statues modelled for Earth Crossing"],
+  credits: ["© OpenStreetMap contributors (platform outline)", "Statues modelled for Planet Crossing"],
 };

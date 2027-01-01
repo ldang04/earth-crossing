@@ -23,7 +23,7 @@ function spotOf(m: { place?: { lat: number; lon: number; label: string }; destin
   const { lat, lon } = (dest ? dest.arrival ?? dest.locator : m.place) ?? {};
   if (typeof lat !== "number" || typeof lon !== "number" || !(Math.abs(lat) <= 85) || !(Math.abs(lon) <= 180)) return null;
   const label = String((dest ? dest.label : m.place?.label) ?? "").replace(/[\p{C}]/gu, "").trim().slice(0, 48);
-  return { lat, lon, label: label || "Earth Crossing", arrival: dest?.arrival ?? null };
+  return { lat, lon, label: label || "Planet Crossing", arrival: dest?.arrival ?? null };
 }
 
 /** A room that nobody can find yet: it still has to be put in `rooms`. */

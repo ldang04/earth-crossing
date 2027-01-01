@@ -8,8 +8,8 @@
   // On warrensandbox.fyi, another Worker owns *.warrensandbox.fyi. This more specific route takes one name back.
   // The last two only send people on to the first; see worker.js.
   "routes": [
-    { "pattern": "earthcrossing.xyz/*", "zone_name": "earthcrossing.xyz" },
-    { "pattern": "www.earthcrossing.xyz/*", "zone_name": "earthcrossing.xyz" },
+    { "pattern": "planetcrossing.xyz/*", "zone_name": "planetcrossing.xyz" },
+    { "pattern": "www.planetcrossing.xyz/*", "zone_name": "planetcrossing.xyz" },
     { "pattern": "planet-crossing.warrensandbox.fyi/*", "zone_name": "warrensandbox.fyi" }
   ],
   // No request logs: they would hold what people search for.

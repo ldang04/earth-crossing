@@ -1,4 +1,4 @@
-# Earth Crossing
+# Planet Crossing
 
 Walk the real Earth with your friends, as little dolls.
 
@@ -11,8 +11,8 @@ Search for any address and the streets are built around you from open map data. 
 Needs [Node.js](https://nodejs.org) 22+ and [pnpm](https://pnpm.io/installation) 10+. No accounts, no keys.
 
 ```bash
-git clone https://github.com/ldang04/earth-crossing.git
-cd earth-crossing
+git clone https://github.com/ldang04/planetcrossing.git
+cd planetcrossing
 pnpm install
 pnpm dev
 ```

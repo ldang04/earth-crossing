@@ -163,5 +163,5 @@ export const record: LandmarkRecord = {
     { shape: "props", kind: "tree_round", at: [[29, TERRACE + 0.1, -13, 1.1], [36, TERRACE + 0.1, -22, 1.2], [-29, TERRACE + 0.1, -14, 1.15], [-36, TERRACE + 0.1, -22, 1.05]], color: "#7FA857", solid: 0.25 },
     { shape: "props", kind: "shrub", at: [[24, PLAZA + 0.1, 8.6, 1], [27, PLAZA + 0.1, 8.6, 1.1], [30, PLAZA + 0.1, 8.6, 1], [33, PLAZA + 0.1, 8.6, 1.1], [36, PLAZA + 0.1, 8.6, 1], [-24, PLAZA + 0.1, 8.6, 1.1], [-27, PLAZA + 0.1, 8.6, 1], [-30, PLAZA + 0.1, 8.6, 1.1], [-33, PLAZA + 0.1, 8.6, 1], [-36, PLAZA + 0.1, 8.6, 1.1]], color: "#6F9A4C" },
   ],
-  credits: ["© OpenStreetMap contributors (outline, steps, lawns)", "Figure modelled for Earth Crossing from its published height of 2.538 m"],
+  credits: ["© OpenStreetMap contributors (outline, steps, lawns)", "Figure modelled for Planet Crossing from its published height of 2.538 m"],
 };

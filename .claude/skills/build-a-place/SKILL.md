@@ -1,6 +1,6 @@
 ---
 name: build-a-place
-description: Build a real place on Earth into Earth Crossing, from the first question to the pull request. Use when someone asks to add, build, model or improve a landmark or place in the world, such as "build the pyramids at Giza for me".
+description: Build a real place on Earth into Planet Crossing, from the first question to the pull request. Use when someone asks to add, build, model or improve a landmark or place in the world, such as "build the pyramids at Giza for me".
 ---
 
 # Build a place
@@ -87,7 +87,7 @@ export const record: LandmarkRecord = {
   // grades: ground made into a slope people walk up; see fushimi-inari
   paint: [/* ground covered in lawn, wood, sand or paving */],
   parts: [/* the shapes */],
-  credits: ["© OpenStreetMap contributors (plan)", "Modelled for Earth Crossing from published dimensions"],
+  credits: ["© OpenStreetMap contributors (plan)", "Modelled for Planet Crossing from published dimensions"],
 };
 ```
 

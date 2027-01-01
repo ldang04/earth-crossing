@@ -1,6 +1,6 @@
 # For coding agents
 
-Earth Crossing is a shared walk through the real Earth. The world is generated from map data, and some places are built by hand.
+Planet Crossing is a shared walk through the real Earth. The world is generated from map data, and some places are built by hand.
 
 **Asked to build, add or improve a place?** Read and follow [.claude/skills/build-a-place/SKILL.md](.claude/skills/build-a-place/SKILL.md) before doing anything else. It starts with questions for the person.
 
