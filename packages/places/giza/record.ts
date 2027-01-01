@@ -606,5 +606,5 @@ export const record: LandmarkRecord = {
     { shape: "path", line, half: 4.4, skin: { color: "#CDB68E", finish: "paving" } },
     ...valley, ...sphinxTemple, ...pit, ...sphinx, ...khentkawes, ...stones, ...lookout,
   ],
-  credits: ["© OpenStreetMap contributors (outlines and positions)", "Modelled for Earth Crossing from published dimensions"],
+  credits: ["© OpenStreetMap contributors (outlines and positions)", "Modelled for Planet Crossing from published dimensions"],
 };
