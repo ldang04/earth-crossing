@@ -1,0 +1,83 @@
+{
+  "id": "giza",
+  "label": "Pyramids of Giza",
+  "site": "Giza Plateau, Giza",
+  "countryCode": "EG",
+  "aliases": [
+    "Giza Pyramids",
+    "Pyramids at Giza",
+    "Great Pyramid of Giza",
+    "Pyramid of Khufu",
+    "Pyramid of Khafre",
+    "Pyramid of Menkaure",
+    "Great Sphinx of Giza",
+    "Giza Necropolis",
+    "أهرامات الجيزة",
+    "أبو الهول"
+  ],
+  "family": "complex",
+  "status": "ready",
+  "builtBy": {
+    "name": "Linh",
+    "github": "ldang04"
+  },
+  "story": "",
+  "locator": {
+    "lat": 29.975,
+    "lon": 31.1313,
+    "reference": "https://www.wikidata.org/wiki/Q12508"
+  },
+  "arrival": {
+    "lat": 29.970377,
+    "lon": 31.12819,
+    "yawDeg": 9,
+    "pitchDeg": 4,
+    "fovDeg": 48,
+    "eyeHeightM": 1.7
+  },
+  "thumbnailFocus": [50, 50],
+  "shotBrief": "Stand in the desert south of Menkaure's pyramid and look north, with the three queens' pyramids in front and Khafre's and Khufu's pyramids rising behind.",
+  "recognitionChecks": [
+    "Three great pyramids in a slanting row: Menkaure's the smallest, Khafre's behind it, Khufu's the furthest off",
+    "Smooth pale casing survives only as a cap near the tip of Khafre's pyramid, with a ragged lower edge",
+    "Khufu's pyramid ends in a small flat platform, not a point",
+    "Three queens' pyramids stand in front of Menkaure's, two of them left as steps",
+    "A tall breach is broken into the north face of Menkaure's pyramid",
+    "The Sphinx lies in a pit cut from the rock, facing east, its head small for its long body"
+  ],
+  "made": "The three great pyramids laid course by course, with the last casing on Khafre's, the granite and the breach on Menkaure's and the old entrance of Khufu's; six queens' pyramids; some 450 tombs; the Sphinx in its pit, with its temple, the valley temple, the causeway and the mortuary temples",
+  "sources": [
+    {"what": "Outlines and positions of the pyramids, tombs, temples, walls and the Sphinx", "from": "OpenStreetMap", "licence": "ODbL", "url": "https://www.openstreetmap.org/way/4420397"},
+    {"what": "Khufu: base 230.3 m, 146.6 m once and 138.5 m now, 203 courses, the lowest 1.49 m", "from": "Wikipedia, Great Pyramid of Giza", "licence": "facts only", "url": "https://en.wikipedia.org/wiki/Great_Pyramid_of_Giza"},
+    {"what": "Khafre: base 215.25 m, 143.5 m once and 136.4 m now, casing left near the top", "from": "Wikipedia, Pyramid of Khafre", "licence": "facts only", "url": "https://en.wikipedia.org/wiki/Pyramid_of_Khafre"},
+    {"what": "Menkaure: base 102.2 by 104.6 m, height, granite courses, and the breach in the north face", "from": "Wikipedia, Pyramid of Menkaure", "licence": "facts only", "url": "https://en.wikipedia.org/wiki/Pyramid_of_Menkaure"},
+    {"what": "Sphinx: 73 m long, 20 m high, 19 m wide at the haunches", "from": "Wikipedia, Great Sphinx of Giza", "licence": "facts only", "url": "https://en.wikipedia.org/wiki/Great_Sphinx_of_Giza"},
+    {"what": "Northern queen of Khufu: base 49.5 m, 30.25 m once, two-thirds of it lost", "from": "Wikipedia, Pyramid G1-a", "licence": "facts only", "url": "https://en.wikipedia.org/wiki/Pyramid_G1-a"},
+    {"what": "Middle queen of Khufu: base 50 m, 30 m once", "from": "Wikipedia, Pyramid G1-b", "licence": "facts only", "url": "https://en.wikipedia.org/wiki/Pyramid_G1-b"},
+    {"what": "Southern queen of Khufu: base 46.25 m, 29.6 m once", "from": "Wikipedia, Pyramid G1-c", "licence": "facts only", "url": "https://en.wikipedia.org/wiki/Pyramid_G1-c"},
+    {"what": "Eastern queen of Menkaure: base 44 m, 28.4 m once", "from": "Wikipedia, Pyramid G3-a", "licence": "facts only", "url": "https://en.wikipedia.org/wiki/Pyramid_G3-a"},
+    {"what": "Middle queen of Menkaure: base 31.24 m, four platforms", "from": "Wikipedia, Pyramid G3-b", "licence": "facts only", "url": "https://en.wikipedia.org/wiki/Pyramid_G3-b"},
+    {"what": "Western queen of Menkaure: base 31.24 m, 21.2 m high, four platforms", "from": "Wikipedia, Pyramid G3-c", "licence": "facts only", "url": "https://en.wikipedia.org/wiki/Pyramid_G3-c"}
+  ],
+  "simplifications": "Course heights follow the published count and range but are not measured one by one. Estimated from looking at photographs: where Khafre's casing ends, how much granite is left and on which sides, the breach, how far the queens' pyramids are worn, every colour, and the face of the Sphinx. The heights of the tombs, temple walls and precinct walls are estimates, and tombs smaller than about 40 square metres are left out. The ground is levelled under the monuments, because the elevation data includes them, and the lookout in the south is raised about 5 m so that the feet of the pyramids can be seen. The Sphinx's pit has simple block sides. Menkaure's causeway and valley temple, the boat pits, modern fences, ticket offices and site buildings are left out. Nothing can be climbed or entered except the open valley temple.",
+  "shots": {
+    "arrival": {"eye": [-300.1, 9.2, 512.4], "look": [-230.1, 40, 74.4], "fov": 50, "home": [-300.1, 0, 512.4]},
+    "approach": {"eye": [-480.1, 16, 714.4], "look": [-190.1, 44, 134.4], "fov": 36, "home": [-360.1, 0, 464.4]},
+    "above": {"eye": [-480.1, 300, 684.4], "look": [89.9, 0, -135.6], "fov": 50},
+    "sphinx": {"eye": [707.9, -31, -13.6], "look": [617.9, -29, -29.6], "fov": 38, "home": [704.9, 0, -25.6]},
+    "profile": {"eye": [629.9, -30.5, -56.6], "look": [607.9, -31, -31.6], "fov": 66, "home": [629.9, 0, -55.6]},
+    "head": {"eye": [645.9, -26.5, -13.6], "look": [619.9, -25.5, -31], "fov": 36, "home": [639.9, 0, -29.6]},
+    "temple": {"eye": [704.9, -34, 49.4], "look": [675.9, -38.5, 28.4], "fov": 58, "home": [704.9, 0, 49.4]},
+    "casing": {"eye": [129.9, 30, 94.4], "look": [-50.1, 92, -105.6], "fov": 40, "home": [129.9, 0, 94.4]},
+    "breach": {"eye": [-260.1, 15, 134.4], "look": [-293.1, 40, 276.4], "fov": 50, "home": [-260.1, 0, 134.4]},
+    "entrance": {"eye": [309.9, 3, -655.6], "look": [283.9, 40, -465.6], "fov": 60, "home": [309.9, 0, -655.6]},
+    "thumb": {"eye": [-465.1, 14, 664.4], "look": [-210.1, 78, 174.4], "fov": 32, "size": [512, 512], "home": [-360.1, 0, 464.4]}
+  },
+  "walks": [
+    {"say": "walks between the queens' pyramids", "from": [-313.6, 406.4], "to": [-313.6, 346.4], "z": [345.4, 348.4]},
+    {"say": "is stopped at the foot of Menkaure's pyramid", "from": [-320.1, 340.4], "to": [-320.1, 294.4], "z": [325.4, 328.4]},
+    {"say": "walks down Khafre's causeway", "from": [239.9, -87.6], "to": [339.9, -63.6], "x": [337.9, 341.9], "terrain": true},
+    {"say": "walks into the valley temple", "from": [709.9, 15], "to": [680.9, 15], "x": [679.9, 682.4], "terrain": true},
+    {"say": "is stopped by the side of the Sphinx", "from": [609.9, -44.6], "to": [609.9, -31.6], "z": [-41.6, -38.6], "terrain": true}
+  ]
+}
