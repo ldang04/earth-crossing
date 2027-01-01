@@ -9,7 +9,7 @@ import type { RoomClient, Welcome } from "../net/RoomClient.ts";
 import { BLUR, develop, frameShare, scaleFov, tripod, type Postcard } from "../photo/postcard.ts";
 import { Bubbles } from "../ui/Bubbles.ts";
 import { Markers, type Mark } from "../ui/Markers.ts";
-import { sound } from "../ui/sound.ts";
+import { sound, type Footing } from "../ui/sound.ts";
 import { footing } from "./footing.ts";
 import { CameraRig } from "./CameraRig.ts";
 import { Decor } from "./Decor.ts";
@@ -25,6 +25,8 @@ import { ChunkStreamer } from "./streaming.ts";
 
 /** Friends further off than this, in metres, walk without a sound. */
 const EARSHOT = 14;
+/** Rides come and go much faster, so they are heard from a little further off. */
+const ROLLING = 24;
 /** A friend is drawn a moment late, so what they get on or off is as well. Getting on waits until they are beside it. */
 const BOARDING = 230;
 const ALIGHTING = 90;
@@ -264,7 +266,6 @@ export class Game {
     const before = waiting.length ? waiting[waiting.length - 1].ride : this.shownRides.get(id);
     const on = Boolean(ride?.riders.includes(me));
     const ours = on || Boolean(before?.riders.includes(me));
-    if (on && !before?.riders.includes(me)) sound.pop();
     const boarding = ride?.riders.some((r) => r && !before?.riders.includes(r));
     const at = ours ? 0 : Math.max(performance.now() + (boarding ? BOARDING : ALIGHTING), ...waiting.map((l) => l.at));
     if (ours) this.later = this.later.filter((l) => l.id !== id);
@@ -276,8 +277,30 @@ export class Game {
     if (!due.length) return;
     this.later = this.later.filter((l) => l.at > now);
     for (const { id, ride } of due) {
+      const before = this.shownRides.get(id)?.riders ?? [];
+      if (this.ready && ride?.riders.some((r) => r && !before.includes(r))) {
+        const loud = ride.riders.includes(this.room.view.me) ? 1 : 0.6 * this.nearness(ride.x, ride.z);
+        if (loud > 0.02) sound.bell(loud, ride.kind !== "scooter");
+      }
       if (ride) this.shownRides.set(id, ride);
       else this.shownRides.delete(id);
+    }
+  }
+  /** 1 right here, down to nothing where a ride can no longer be heard. */
+  private nearness(x: number, z: number) {
+    return Math.max(0, 1 - Math.hypot(x - this.state.x, z - this.state.z) / ROLLING) ** 2;
+  }
+  /** What each ride rolls on, looked up a few times a second. */
+  private beds = new Map<string, { on: Footing; until: number }>();
+  private hum() {
+    const now = performance.now();
+    for (const id of this.beds.keys()) if (!this.shownRides.has(id)) this.beds.delete(id);
+    for (const { ride, x, z, speed, aloft } of this.rides.rolling()) {
+      const loud = ride.riders.includes(this.room.view.me) ? 1 : 0.7 * this.nearness(x, z);
+      if (loud < 0.01) continue;
+      let bed = this.beds.get(ride.id);
+      if (!bed || bed.until < now) this.beds.set(ride.id, (bed = { on: footing(x, z, this.streamer), until: now + 180 }));
+      sound.roll(ride.id, aloft ? "air" : bed.on, speed, ride.kind === "scooter", loud);
     }
   }
   callRide(kind: RideKind) {
@@ -894,6 +917,7 @@ export class Game {
       const r = this.remotes.get(id);
       return id === me ? mine : r ? { doll: r.doll, x: r.x, y: r.y, z: r.z, yaw: r.shown, speed: r.speed, falling: r.falling, shown: r.loaded } : null;
     }, was, streamer.collision, (at) => this.effects.confetti(at.x, at.y + 0.5, at.z, 12, 0.4));
+    this.hum();
     this.perches.clear();
     for (const { riders } of this.shownRides.values()) for (const id of riders) {
       const r = this.remotes.get(id ?? "");

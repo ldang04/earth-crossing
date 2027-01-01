@@ -106,7 +106,7 @@ type Item = {
   toy: RideToy; ride: Ride; grow: number; v: number; lean: number; pitch: number; lift: number; rate: number; speed: number; work: number;
   x: number; z: number; yaw: number;
   /** What a change of riders moved it by, eased out at once. */
-  slip: { x: number; z: number; yaw: number }; hops: Map<string, Hop>; lit: boolean;
+  slip: { x: number; z: number; yaw: number }; hops: Map<string, Hop>; lit: boolean; aloft: boolean;
 };
 
 /** Every ride in the room, and whoever is on them. */
@@ -127,7 +127,7 @@ export class Rides {
       if (!item) {
         const toy = new RideToy(ride.kind);
         this.root.add(toy.root);
-        this.items.set(ride.id, { toy, ride, grow: this.first ? 1 : 0.3, v: 0, lean: 0, pitch: 0, lift: 0, rate: 0, speed: 0, work: 0, x: NaN, z: 0, yaw: ride.yaw, slip: { x: 0, z: 0, yaw: 0 }, hops: new Map(), lit: false });
+        this.items.set(ride.id, { toy, ride, grow: this.first ? 1 : 0.3, v: 0, lean: 0, pitch: 0, lift: 0, rate: 0, speed: 0, work: 0, x: NaN, z: 0, yaw: ride.yaw, slip: { x: 0, z: 0, yaw: 0 }, hops: new Map(), lit: false, aloft: false });
       }
     }
     this.first = false;
@@ -166,7 +166,7 @@ export class Rides {
       if (!here) continue;
 
       const speed = driver?.speed ?? 0;
-      const aloft = (driver?.falling ?? 0) > 0;
+      const aloft = (item.aloft = (driver?.falling ?? 0) > 0);
       const gain = dt > 0 ? (speed - item.speed) / dt : 0;
       item.speed = damp(item.speed, speed, 0.05, dt);
       item.rate = damp(item.rate, clamp(turned, -5, 5), 0.07, dt);
@@ -237,6 +237,10 @@ export class Rides {
     this.update(1e-4, rides, who, new Map(), world);
   }
 
+  /** Everything that is moving with somebody on it, for the ear. */
+  rolling() {
+    return [...this.items.values()].filter((i) => i.lit && i.speed > 0.3).map(({ ride, x, z, speed, aloft }) => ({ ride, x, z, speed, aloft }));
+  }
   lights(): Glow[] {
     return [...this.items.values()].filter((i) => i.lit).map(({ toy, x, z, yaw }) => {
       const [, y, ahead] = toy.model.lamp;
