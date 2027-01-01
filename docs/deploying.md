@@ -11,7 +11,8 @@ pnpm release   # build the site and publish it
 
 To host your own, change these to a domain and a tunnel of yours:
 
-- `deploy/wrangler.jsonc`: the Worker's name, route and zone
+- `deploy/wrangler.jsonc`: the Worker's name, routes and zones
+- `deploy/worker.js`: the address at the top, and any older ones that should lead to it
 - `deploy/tunnel.yml`: the tunnel ID and hostname
 
 The tunnel needs `cloudflared` and its key in `~/.cloudflared`. Neither the key nor any login belongs in this repository. Limits are in `apps/server/src/limits.ts` and `apps/server/src/rooms.ts`.

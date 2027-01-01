@@ -1,12 +1,17 @@
 // The public front door. Cloudflare serves the site itself; only live requests go on, through the tunnel, to the room
 // server. When that machine is off, they get a plain answer instead of a Cloudflare error page.
+const HOME = "earthcrossing.xyz";
+/** Older addresses. Invite links sent from them still work, because browsers carry the #join part along. */
+const MOVED = new Set(["www.earthcrossing.xyz", "planet-crossing.warrensandbox.fyi"]);
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const { pathname } = url;
     // Copying an invite link only works on a secure page.
-    if (url.protocol === "http:") {
+    if (url.protocol === "http:" || MOVED.has(url.hostname)) {
       url.protocol = "https:";
+      if (MOVED.has(url.hostname)) url.hostname = HOME;
       return Response.redirect(url.href, 301);
     }
     if (pathname === "/") return env.ASSETS.fetch(request);
