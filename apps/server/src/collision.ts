@@ -4,13 +4,16 @@ import type { CollisionPayload, WorldOrigin, WorldPins } from "@somewhere/shared
 
 export type BuildChunk = (cx: number, cz: number, origin: WorldOrigin, pins: WorldPins) => Promise<CollisionPayload>;
 
+/** Online, the server is plain JavaScript in two files. Everywhere else it runs from source. */
+const bundled = import.meta.url.endsWith(".js");
+
 let builder: ChildProcess | null = null;
 let nextId = 1;
 const waiting = new Map<number, { resolve: (p: CollisionPayload) => void; reject: (e: Error) => void }>();
 
 function start(): ChildProcess {
   // "advanced" keeps typed arrays intact between the processes.
-  const child = fork(fileURLToPath(new URL("./collisionBuilder.ts", import.meta.url)), { execArgv: ["--import", "tsx"], serialization: "advanced" });
+  const child = fork(fileURLToPath(new URL(bundled ? "./collisionBuilder.js" : "./collisionBuilder.ts", import.meta.url)), { execArgv: bundled ? [] : ["--import", "tsx"], serialization: "advanced" });
   child.on("message", (m: { id: number; payload?: CollisionPayload; error?: string }) => {
     const job = waiting.get(m.id);
     waiting.delete(m.id);

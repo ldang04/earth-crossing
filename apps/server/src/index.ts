@@ -172,7 +172,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (url.pathname === "/api/health") {
-    send(res, 200, { ok: true });
+    send(res, 200, { ok: true, visitors: visitors() });
     return;
   }
   if (url.pathname.startsWith("/api/footprints/")) return serveFootprints(url.pathname, res);
@@ -198,8 +198,11 @@ const server = http.createServer(async (req, res) => {
   send(res, 404, { error: "Not found" });
 });
 
-attachRooms(server);
+const visitors = attachRooms(server);
 server.listen(PORT, process.env.SOMEWHERE_HOST, () => {
   warmFootprints();
   console.log(`Planet Crossing listening on http://localhost:${PORT}`);
 });
+
+// As the only program in a container, it would otherwise ignore a request to stop.
+process.on("SIGTERM", () => process.exit(0));
